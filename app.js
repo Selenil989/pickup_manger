@@ -1462,14 +1462,22 @@ function loadPlannerData(gameId) {
     // 어드민이 따로 지정한 다음 버전(이름·종료일). 시작일은 항상 현재 종료일(같은 날)이라 저장값은 안 씀
     var sharedNext = (window.getSharedPlanner && window.getSharedPlanner(gameId + ':next')) || null;
     var def    = DEFAULT_PLANNER[gameId] || {};
-    pd.version   = shared ? shared.version   : (def.version   || '');
-    pd.startDate = shared ? shared.startDate : (def.startDate || '');
-    pd.endDate   = shared ? (shared.endDate || '') : '';
+    // 자동 갱신 파일(data/versions.js, 공식 발표 교차확인) — 관리자 입력이 묵어 있으면 이 값이 더 최신
+    var file = (window.VERSION_SCHEDULE && window.VERSION_SCHEDULE[gameId]) || null;
+    if (file && !file.startDate) file = null;
+    var fileNext = (file && file.endDate && file.next && file.next.version) ? { version: file.next.version, startDate: file.endDate, endDate: file.next.endDate || '' } : null;
+    var base = (file && (!shared || file.startDate > shared.startDate)) ? file : shared;   // 시작일 늦은 쪽, 같으면 관리자 값
+    var tieEnd = (base && base === shared && file && file.startDate === shared.startDate) ? (file.endDate || '') : '';   // 같은 버전인데 관리자 종료일이 비었으면 파일 값
+    pd.version   = base ? base.version   : (def.version   || '');
+    pd.startDate = base ? base.startDate : (def.startDate || '');
+    pd.endDate   = base ? (base.endDate || tieEnd) : '';
     // 종료일이 지났으면 다음 버전으로 자동 진행. 종료일 = 다음 버전 시작일(같은 날 겹침) → 그날 정오(12:00)에 교체.
     // 종료일은 어드민이 넣은 실제 날짜 우선, 없으면 화면에 보이는 자동 종료일(시작+42일) — 어드민이 한동안 안 고쳐도
     // 지난 버전들을 연달아 넘김(2026-11: 젠레스가 3.1 설정에서 3.2에 멈춰 있던 문제). 로컬 날짜로 파싱(UTC 밀림 방지)
     // 지정된 다음 버전은 저장 때의 시작일(= 그때 현재 종료일)이 이 경계와 같을 때만 씀 — 공유 현재값이 묵어 있어도 엉뚱한 단계로 안 건너뜀
-    function _nextAt(endYmd) { return sharedNext && sharedNext.version && sharedNext.startDate === endYmd ? sharedNext : null; }
+    function _nextAt(endYmd) {
+      return [sharedNext, fileNext].filter(function (n) { return n && n.version && n.startDate === endYmd; })[0] || null;
+    }
     for (var _g = 0; pd.version && _g < 24; _g++) {
       var _end = pd.endDate || plannerAutoEndDate(pd.startDate);
       var _em  = /^(\d{4})-(\d{2})-(\d{2})/.exec(_end || '');
