@@ -373,5 +373,35 @@
     "releaseDate": "2026-12-02",
     "isReleased": false,
     "version": "1.5"
+  },
+  {
+    "id": "nitsa",
+    "name": "Nitsa",
+    "nameKo": "니샤",
+    "gameId": "nte",
+    "rarity": 5,
+    "role": null,
+    "element": "psyche",
+    "specialElement": null,
+    "image": "nitsa.webp",
+    "basePerformance": null,
+    "releaseDate": "2026-12-23",
+    "isReleased": false,
+    "version": "1.6"
+  },
+  {
+    "id": "ellie",
+    "name": "Ellie",
+    "nameKo": "앨리",
+    "gameId": "nte",
+    "rarity": 5,
+    "role": null,
+    "element": "incantation",
+    "specialElement": null,
+    "image": "ellie.webp",
+    "basePerformance": null,
+    "releaseDate": "2027-01-13",
+    "isReleased": false,
+    "version": "1.6"
   }
 ]

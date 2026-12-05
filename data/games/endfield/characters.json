@@ -508,5 +508,35 @@
     "releaseDate": "2026-11-05",
     "isReleased": false,
     "version": ""
+  },
+  {
+    "id": "kay",
+    "name": "Kay",
+    "nameKo": "케르",
+    "gameId": "endfield",
+    "rarity": 6,
+    "role": "vanguard",
+    "element": "nature",
+    "specialElement": null,
+    "image": "kay.webp",
+    "basePerformance": null,
+    "releaseDate": "2026-11-25",
+    "isReleased": true,
+    "version": "1.7"
+  },
+  {
+    "id": "mimino",
+    "name": "Mimino",
+    "nameKo": "미미노",
+    "gameId": "endfield",
+    "rarity": 5,
+    "role": "support",
+    "element": "physical",
+    "specialElement": null,
+    "image": "mimino.webp",
+    "basePerformance": null,
+    "releaseDate": "2026-12-16",
+    "isReleased": false,
+    "version": "1.7"
   }
 ]
