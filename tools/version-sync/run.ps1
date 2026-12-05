@@ -35,7 +35,7 @@ $OutputEncoding = [System.Text.UTF8Encoding]::new($false)          # 한글 프�
 $prompt = Get-Content (Join-Path $PSScriptRoot 'prompt.md') -Raw -Encoding UTF8
 # 허용 범위: 웹 조사, 버전 파일·캐릭터 파일 수정, 카드 이미지 받기(curl)·크기 확인, 새 이미지 git add, 배포. 그 외 도구는 자동 거부
 $tools = 'WebSearch', 'WebFetch', 'Read', 'Grep', 'Glob',
-  'Edit(data/versions.js)', 'Edit(data/games/**/characters.json)',
+  'Edit(data/versions.js)', 'Edit(data/games/**/characters.json)', 'Edit(HISTORY.md)',
   'Bash(curl:*)', 'Bash(node tools/version-sync/imgsize.js:*)', 'Bash(git add assets/images/:*)',
   'Bash(node deploy.js:*)', 'Bash(git diff:*)', 'Bash(git status:*)'
 $out = $prompt | claude -p --allowedTools @tools 2>&1
