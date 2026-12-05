@@ -447,41 +447,40 @@ function importPersonalSettings() {
 // ── INTERNAL ──────────────────────────────────────────────────────────────────
 // Section 4: State Mutations
 
+// 저장 목록(순서·사용자 생성)을 유지하며 source(characters.json)와 병합한다. (캐릭터 탭·일정 캘린더 공용)
+// 게임별로 정본이 다르다:
+//  - 동기화 게임(CARD_SYNC_GAMES: hsr/wuwa/endfield)은 "카드 데이터 갱신"으로
+//    localStorage에 최신 데이터가 들어오므로 localStorage를 정본으로 유지한다.
+//    (여기서 source로 덮으면 동기화된 이름/이미지가 리포 값으로 되돌아가 깨진다)
+//  - 비동기 게임(nte/zzz)은 리포 source가 정본 → 기존 캐릭터도 source 최신값으로
+//    대체해 이름·속성 정정(예: 잔코우→잔홍)이 캐시된 사용자에게도 반영되게 한다.
+// 두 경우 모두: source에 새로 추가된 캐릭터는 append, 사용자 생성 캐릭터는 보존.
+function mergeSavedCharacters(gameId, sourceChars) {
+  var savedChars = loadCharactersFromLocalStorage(gameId);
+  if (!savedChars || !savedChars.length) return sourceChars;
+  var sourceWins = CARD_SYNC_GAMES.indexOf(gameId) === -1;
+  var srcById = {}, used = {}, merged = [];
+  for (var i = 0; i < sourceChars.length; i++) srcById[sourceChars[i].id] = sourceChars[i];
+  for (var j = 0; j < savedChars.length; j++) {
+    var sc = savedChars[j];
+    if (!sc || used[sc.id]) continue;
+    // 동기화 게임도 image는 리포 값 사용 — 이미지 파일명 변경(.png→.webp) 시 저장된 옛 이름이 덮어써 깨지는 것 방지
+    if (srcById[sc.id]) merged.push(sourceWins ? srcById[sc.id] : (srcById[sc.id].image ? Object.assign({}, sc, { image: srcById[sc.id].image }) : sc));
+    else merged.push(sc);  // 사용자 생성 캐릭터
+    used[sc.id] = true;
+  }
+  for (var k = 0; k < sourceChars.length; k++) {
+    if (!used[sourceChars[k].id]) { merged.push(sourceChars[k]); used[sourceChars[k].id] = true; }
+  }
+  return merged;
+}
+
 function setGame(gameId) {
   appState.currentGame = gameId;
   return loadGameData(gameId)
     .then(function(data) {
       if (appState.currentGame !== gameId) return;   // 그사이 다른 게임 선택됨 → 늦게 온 응답 무시
-      var savedChars = loadCharactersFromLocalStorage(gameId);
-      if (savedChars && savedChars.length > 0) {
-        // 저장 목록(순서·사용자 생성)을 유지하며 source(characters.json)와 병합한다.
-        // 게임별로 정본이 다르다:
-        //  - 동기화 게임(CARD_SYNC_GAMES: hsr/wuwa/endfield)은 "카드 데이터 갱신"으로
-        //    localStorage에 최신 데이터가 들어오므로 localStorage를 정본으로 유지한다.
-        //    (여기서 source로 덮으면 동기화된 이름/이미지가 리포 값으로 되돌아가 깨진다)
-        //  - 비동기 게임(nte/zzz)은 리포 source가 정본 → 기존 캐릭터도 source 최신값으로
-        //    대체해 이름·속성 정정(예: 잔코우→잔홍)이 캐시된 사용자에게도 반영되게 한다.
-        // 두 경우 모두: source에 새로 추가된 캐릭터는 append, 사용자 생성 캐릭터는 보존.
-        var _sourceWins = CARD_SYNC_GAMES.indexOf(gameId) === -1;
-        var _srcById = {};
-        for (var _i = 0; _i < data.characters.length; _i++) _srcById[data.characters[_i].id] = data.characters[_i];
-        var _used = {};
-        var _merged = [];
-        for (var _j = 0; _j < savedChars.length; _j++) {
-          var _sc = savedChars[_j];
-          if (_used[_sc.id]) continue;
-          // 동기화 게임도 image는 리포 값 사용 — 이미지 파일명 변경(.png→.webp) 시 저장된 옛 이름이 덮어써 깨지는 것 방지
-          if (_srcById[_sc.id]) { _merged.push(_sourceWins ? _srcById[_sc.id] : (_srcById[_sc.id].image ? Object.assign({}, _sc, { image: _srcById[_sc.id].image }) : _sc)); }
-          else { _merged.push(_sc); }  // 사용자 생성 캐릭터
-          _used[_sc.id] = true;
-        }
-        for (var _k = 0; _k < data.characters.length; _k++) {
-          if (!_used[data.characters[_k].id]) { _merged.push(data.characters[_k]); _used[data.characters[_k].id] = true; }
-        }
-        appState.characters = _merged;
-      } else {
-        appState.characters = data.characters;
-      }
+      appState.characters = mergeSavedCharacters(gameId, data.characters);
       appState.meta = data.meta;
       appState.banner = data.banner;
 
@@ -2396,8 +2395,9 @@ function renderLedgerPage() {
   var gameId = _currencyTab || appState.currentGame;
   if (gameId !== _ledgerGame) { _ledgerMonth = null; _ledgerDay = null; }  // 게임 바뀌면 최신 월로
   _ledgerGame = gameId;
-  var page = document.getElementById('ledgerPage');
-  if (!page) return;
+  // 재화 기록은 캘린더 탭의 '재화 기록' 보기 안(#ledgerBody)에 그린다. 다른 보기면 캘린더 탭 전체를 다시 그림
+  var page = document.getElementById('ledgerBody');
+  if (!page) { if (typeof renderCalendarTab === 'function') renderCalendarTab(); return; }
   if (!gameId) { page.innerHTML = '<div class="ledger-empty">게임을 선택하세요.</div>'; return; }
 
   var all = loadLedger(gameId).slice().sort(function(a, b) { return b.ts - a.ts; });
@@ -2660,7 +2660,7 @@ window.onRemoteSync = function () {
     _charCustomOrder = null;
     var c = document.getElementById('tabCurrency'), l = document.getElementById('tabLedger');
     if (c && c.style.display !== 'none') renderCurrencyPage();
-    else if (l && l.style.display !== 'none') renderLedgerPage();
+    else if (l && l.style.display !== 'none') renderCalendarTab();
     if (appState.currentGame && isCardGridGame(appState.currentGame)) setGame(appState.currentGame);   // 캐릭터 목록 재병합 + 카드 다시 그림
   } catch (e) {}
 };
@@ -2960,10 +2960,12 @@ function renderCurrencyPage() {
     btn.addEventListener('click', function() { openCurrencyConfigModal(this.dataset.game, null); });
   });
 
-  // 거래 내역 → 내역 탭으로 전환 (모달 대신 달력 페이지)
+  // 거래 내역 → 캘린더 탭의 '재화 기록' 보기로 전환 (이 게임)
   page.querySelectorAll('.ledger-open-btn').forEach(function(btn) {
     btn.addEventListener('click', function() {
       _currencyTab = this.dataset.game;
+      _schedFilter = this.dataset.game;
+      _schedView = 'ledger'; try { localStorage.setItem('pm_sched_view', 'ledger'); } catch (e) {}
       var lt = document.querySelector('.nav-tab[data-tab="ledger"]');
       if (lt) lt.click();
     });
@@ -3780,9 +3782,12 @@ function init() {
           appState.currentGame = gameId;  // 다른 탭과 게임 동기화(탭 전환 시 옛 게임으로 덮이는 것 방지)
           renderCurrencyPage();
         } else if (currentTab === "ledger") {
+          // 캘린더: 게임 줄 = 게임 필터 (선택된 게임을 다시 누르면 전체)
+          _schedFilter = (_schedFilter === gameId) ? 'all' : gameId;
           _currencyTab = gameId;
           appState.currentGame = gameId;
-          renderLedgerPage();
+          schedSyncGameBar();
+          renderCalendarTab();
         } else {
           onGameChange(gameId);
         }
@@ -3845,11 +3850,14 @@ function init() {
         if (tab === "currency") {
           // 가챠 분석에서 보고 있던 게임을 재화 탭에도 반영
           if (appState.currentGame) _currencyTab = appState.currentGame;
+          document.querySelectorAll(".game-card").forEach(function(c) { c.classList.toggle("active", c.dataset.game === _currencyTab); });
           renderCurrencyPage();
         } else if (tab === "ledger") {
           if (appState.currentGame) _currencyTab = appState.currentGame;
           _ledgerMonth = null; _ledgerDay = null;   // 캘린더 열 때마다 오늘이 속한 달로
-          renderLedgerPage();
+          _schedMonth = null; _schedSel = null; _schedOpenWeeks = null;
+          schedSyncGameBar();
+          renderCalendarTab();
         } else if (tab === "analysis") {
           // 재화 탭에서 보고 있던 게임을 가챠 분석에도 반영
           var syncGame = _currencyTab || appState.currentGame;
