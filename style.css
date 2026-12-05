@@ -25,6 +25,7 @@
   --ev-contents-text: #d8b4fe;
   --ev-broadcast: #ff4a42;
   --ev-pay: #f472b6;
+  --ev-end: #fbbf24;   /* 마감 표시 */
 
   /* Recommendation states */
   --must:      #ff4d6d;
@@ -3261,6 +3262,7 @@ button.sch-sum:hover { border-color: var(--border-strong); }
 .sch-chip--contents  { color: var(--ev-contents-text); background: rgba(168, 85, 247, 0.15); border-color: rgba(168, 85, 247, 0.4); }
 .sch-chip--broadcast { color: var(--ev-broadcast); background: rgba(255, 74, 66, 0.15); border-color: rgba(255, 74, 66, 0.5); }
 .sch-chip--pay       { color: var(--ev-pay);       background: rgba(244, 114, 182, 0.15); border-color: rgba(244, 114, 182, 0.5); }
+.sch-chip--end       { color: var(--ev-end);       background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.45); border-style: dashed; }
 .sch-lchip { padding: 1px 6px; border-radius: 4px; border: 1px solid; font-size: var(--fs-2xs); font-weight: 700; white-space: nowrap; }
 .sch-lchip--rerun { color: #ffb14d; background: rgba(255, 177, 77, 0.15); border-color: rgba(255, 177, 77, 0.5); }
 .sch-lchip--mine  { color: var(--muted); background: var(--surface-2); border-color: var(--border-strong); }
