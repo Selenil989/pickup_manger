@@ -43,8 +43,8 @@ function schedEsc(s) { return ledgerEsc(s); }
 
 function schedGameName(g) { var c = getGameConfig()[g]; return (c && c.name) || g; }
 function schedGameIcon(g, cls) {
-  return '<img class="' + (cls || 'sch-ic') + '" src="assets/icons/' + g + '/icon.png" alt="" loading="lazy"'
-    + ' onerror="if(this.src.indexOf(\'.webp\')===-1){this.src=\'assets/icons/' + g + '/icon.webp\'}else{this.style.visibility=\'hidden\'}">';
+  return '<img class="' + (cls || 'sch-ic') + '" src="assets/icons/' + g + '/icon.webp" alt="" loading="lazy"'
+    + ' onerror="if(this.src.indexOf(\'.png\')===-1){this.src=\'assets/icons/' + g + '/icon.png\'}else{this.style.visibility=\'hidden\'}">';
 }
 function schedEvIcon(ev, cls) {
   if (ev.image) return '<img class="' + (cls || 'sch-ic') + ' sch-ic--face" src="assets/images/' + ev.game + '/' + ev.image + '" alt="" loading="lazy">';
@@ -239,11 +239,12 @@ function schedSummaryHtml(evs, today) {
     if (e.start <= we && e.end >= ws) weekN++;
   });
   var ym = today.slice(0, 7), y = today.slice(0, 4), mSum = 0, ySum = 0;
-  Object.keys(getGameConfig()).forEach(function (g) {
+  // 과금·결제 예정도 옆 칸들처럼 게임 필터를 따름 (전체 합계는 상단 바에 있음)
+  (_schedFilter === 'all' ? Object.keys(getGameConfig()) : [_schedFilter]).forEach(function (g) {
     loadLedger(g).forEach(function (e) { if (e.price != null) { var t = ledgerYM(e.ts); if (t === ym) mSum += e.price; if (t.slice(0, 4) === y) ySum += e.price; } });
   });
-  var plan = 0;   // 이번 달 남은 결제 예정(월정액·패스, 전체 게임)
-  schedAllEventsUnfiltered().forEach(function (e) { if (e.kind === 'pay' && !e.paidDone && e.start.slice(0, 7) === ym) plan += e.price; });
+  var plan = 0;   // 이번 달 남은 결제 예정(월정액·패스)
+  evs.forEach(function (e) { if (e.kind === 'pay' && !e.paidDone && e.start.slice(0, 7) === ym) plan += e.price; });
   var favs = schedLoadFavs(), nextFav = null;
   Object.keys(favs).forEach(function (k) {
     var f = favs[k]; if (!f || !f.start || (f.end || f.start) < today) return;

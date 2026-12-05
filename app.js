@@ -560,9 +560,10 @@ function renderGameSelect() {
   for (var i = 0; i < gameIds.length; i++) {
     var gameId = gameIds[i];
     var meta = GAME_META[gameId] || { iconText: gameId.slice(0, 2).toUpperCase(), iconBg: '#1a1a2e', iconColor: 'var(--muted)' };
-    var iconInner = '<img src="assets/icons/' + gameId + '/icon.png" alt="" '
+    // 기본 게임은 icon.webp, 직접 추가한 게임은 icon.png일 수 있음 → webp 먼저(404 줄임), 없으면 png
+    var iconInner = '<img src="assets/icons/' + gameId + '/icon.webp" alt="" '
       + 'style="width:100%;height:100%;object-fit:cover;border-radius:6px;" '
-      + 'onerror="if(this.src.indexOf(\'.webp\')===-1){this.src=\'assets/icons/' + gameId + '/icon.webp\'}else{this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\'}" />'
+      + 'onerror="if(this.src.indexOf(\'.png\')===-1){this.src=\'assets/icons/' + gameId + '/icon.png\'}else{this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\'}" />'
       + '<span style="display:none;width:100%;height:100%;align-items:center;justify-content:center;">' + meta.iconText + '</span>';
     var iconHtml = '<span class="game-card-icon" style="background:' + meta.iconBg + ';color:' + meta.iconColor + '">' + iconInner + '</span>';
     var btn = document.createElement('button');
@@ -1998,7 +1999,8 @@ function loadPassData(gameId) {
     var raw = localStorage.getItem('pickup_manager_pass_' + gameId);
     if (raw) return JSON.parse(raw);
   } catch(e) {}
-  return DEFAULT_PASS_DATA[gameId] || { monthly: { composition: '', conversion: '' }, regular: { composition: '', conversion: '' } };
+  // 복사본 반환 — 원본을 그대로 주면 패스 설정 저장 시 기본값 객체가 메모리에서 바뀜
+  return JSON.parse(JSON.stringify(DEFAULT_PASS_DATA[gameId] || { monthly: { composition: '', conversion: '' }, regular: { composition: '', conversion: '' } }));
 }
 
 function savePassData(gameId, data) {
