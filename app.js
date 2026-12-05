@@ -2368,7 +2368,7 @@ function openCalBadgeMenu(gameId, ymd) {
   });
 }
 
-// 사이드바 총 과금액 (전 게임 합산, 올해·이번 달) — 보유 캐릭터 탭에 표시
+// 상단 바 총 과금액 (전 게임 합산, 올해·이번 달) — 모든 탭에 표시
 function renderSidebarSpend() {
   var el = document.getElementById('sidebarSpend');
   if (!el) return;
@@ -2386,11 +2386,10 @@ function renderSidebarSpend() {
       });
     });
   } catch (e) {}
-  el.innerHTML = [
-    '<div class="ssp-title">💳 총 과금액</div>',
-    '<div class="ssp-row"><span>' + year + '년</span><b>' + yearSum.toLocaleString() + '원</b></div>',
-    '<div class="ssp-row ssp-row--month"><span>이번 달</span><b>' + monthSum.toLocaleString() + '원</b></div>'
-  ].join('');
+  el.innerHTML = '<span class="ssp-label">과금</span>'
+    + '<span class="ssp-year">' + year + '년 <b>' + yearSum.toLocaleString() + '원</b></span>'
+    + '<span class="ssp-sep">·</span>'
+    + '<span>이번 달 <b>' + monthSum.toLocaleString() + '원</b></span>';
 }
 
 function renderLedgerPage() {
@@ -3789,7 +3788,7 @@ function init() {
         }
       });
 
-      // 게임 목록 드래그앤드롭 순서 변경 (세로 리스트 — 중점 기준 위/아래 삽입)
+      // 게임 목록 드래그앤드롭 순서 변경 (가로 게임 줄 — 중점 기준 왼쪽/오른쪽 삽입)
       var gameDragSrc = null;
       gameListEl.addEventListener("dragstart", function(e) {
         var card = e.target.closest(".game-card");
@@ -3806,7 +3805,7 @@ function init() {
         var card = e.target.closest(".game-card");
         if (!card || card === gameDragSrc) return;
         var rect = card.getBoundingClientRect();
-        if (e.clientY > rect.top + rect.height / 2) {
+        if (e.clientX > rect.left + rect.width / 2) {
           gameListEl.insertBefore(gameDragSrc, card.nextSibling);
         } else {
           gameListEl.insertBefore(gameDragSrc, card);
@@ -4088,13 +4087,4 @@ function testMonteCarlo() {
 window.appInit = init; // 로그인 성공 후 auth.js가 호출 (미로그인 시 앱 미초기화)
 document.addEventListener("DOMContentLoaded", function() {
   testPlannerCalcInvariant(); testMonteCarlo();
-  // 모바일 사이드바 서랍 토글
-  var al = document.querySelector('.app-layout');
-  var mt = document.getElementById('menuToggle');
-  var bd = document.getElementById('navBackdrop');
-  function closeNav() { if (al) al.classList.remove('nav-open'); }
-  if (mt && al) mt.addEventListener('click', function() { al.classList.toggle('nav-open'); });
-  if (bd) bd.addEventListener('click', closeNav);
-  var gl = document.getElementById('gameList'); if (gl) gl.addEventListener('click', closeNav);
-  var sn = document.querySelector('.sidebar-nav'); if (sn) sn.addEventListener('click', closeNav);
 });

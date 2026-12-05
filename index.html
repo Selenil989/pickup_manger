@@ -4,63 +4,48 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>게임 컨트롤 센터</title>
-    <link rel="stylesheet" href="style.css?v=20261205134708">
+    <link rel="stylesheet" href="style.css?v=20261205170140">
   </head>
   <body>
     <div class="app-layout">
 
-      <!-- Mobile drawer toggle + backdrop -->
-      <button id="menuToggle" class="menu-toggle" aria-label="메뉴">☰</button>
-      <div id="navBackdrop" class="nav-backdrop"></div>
-
-      <!-- Sidebar: always visible -->
-      <aside class="sidebar">
-        <div class="sidebar-title">게임 컨트롤 센터</div>
-
-        <!-- Game list -->
-        <div class="sidebar-section">
-          <div class="sidebar-section-label">게임 목록</div>
-          <div id="gameList" class="game-list">
-            <!-- populated by renderGameSelect() -->
-          </div>
-          <button id="addGameBtn" class="add-game-btn">+ 게임 추가</button>
-        </div>
-
-        <!-- Nav tabs -->
-        <nav class="sidebar-nav">
+      <!-- 상단 바: 로고 · 메뉴 탭 · 총 과금액 · 저장/불러오기/로그아웃 -->
+      <header class="topbar">
+        <div class="topbar-brand">게임 컨트롤 센터</div>
+        <nav class="sidebar-nav topnav" aria-label="주요 메뉴">
           <button class="nav-tab" data-tab="currency">보유 재화</button>
           <button class="nav-tab active" data-tab="analysis">보유 캐릭터</button>
           <button class="nav-tab" data-tab="ledger">캘린더</button>
         </nav>
-
-        <!-- 카드 데이터 갱신 (상단 고정 · 보유 캐릭터 탭에서만) -->
-        <div id="analysisActions" class="sidebar-actions">
-          <button id="metaUpdateBtn" class="side-action-btn" disabled style="display:none">메타 업데이트</button>
-          <button id="cardSyncBtn" class="side-action-btn" disabled>카드 데이터 갱신</button>
-        </div>
-
-        <!-- Analysis side content (hidden when currency tab is active) — 남은 공간 확보용(flex:1) -->
-        <div id="analysisSideContent" class="sidebar-side-content">
-
-          <!-- Owned character roster section (hidden, logic retained) -->
-          <section class="roster-section" style="display:none;">
-            <h2>보유 캐릭터 <span id="rosterCount" class="badge">0</span></h2>
-            <div class="roster-wrap">
-              <div id="rosterList" class="roster-list"></div>
-            </div>
-          </section>
-
-        </div>
-        <!-- 총 과금액 (하단 고정 · 항상 표시) -->
-        <div id="sidebarSpend" class="sidebar-spend"></div>
-        <!-- Personal settings save/load -->
-        <div class="sidebar-footer">
+        <div class="topbar-right">
+          <div id="sidebarSpend" class="sidebar-spend"></div>
           <button class="sidebar-footer-btn" onclick="exportPersonalSettings()">저장</button>
           <button class="sidebar-footer-btn" onclick="importPersonalSettings()">불러오기</button>
           <button class="sidebar-footer-btn" id="logoutBtn">로그아웃</button>
         </div>
+      </header>
 
-      </aside>
+      <!-- 게임 줄: 게임 아이콘 탭(드래그로 순서 변경) · 게임 추가 · 카드 데이터 갱신(관리자·보유 캐릭터 탭) -->
+      <div class="gamebar">
+        <div id="gameList" class="game-list" aria-label="게임 목록">
+          <!-- populated by renderGameSelect() -->
+        </div>
+        <button id="addGameBtn" class="add-game-btn" title="게임 추가">+ 게임 추가</button>
+        <div id="analysisActions" class="sidebar-actions">
+          <button id="metaUpdateBtn" class="side-action-btn" disabled style="display:none">메타 업데이트</button>
+          <button id="cardSyncBtn" class="side-action-btn" disabled>카드 데이터 갱신</button>
+        </div>
+      </div>
+
+      <!-- 숨김 보유 목록(로직만 유지) -->
+      <div id="analysisSideContent" class="sidebar-side-content">
+        <section class="roster-section" style="display:none;">
+          <h2>보유 캐릭터 <span id="rosterCount" class="badge">0</span></h2>
+          <div class="roster-wrap">
+            <div id="rosterList" class="roster-list"></div>
+          </div>
+        </section>
+      </div>
 
       <!-- Main content area -->
       <main class="main-content">
@@ -134,8 +119,8 @@
 
     <!-- Scripts: supabase auth first, then engine, then app -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0"></script>
-    <script src="auth.js?v=20261205134708"></script>
-    <script src="evaluationEngine.js?v=20261205134708"></script>
-    <script src="app.js?v=20261205134708"></script>
+    <script src="auth.js?v=20261205170140"></script>
+    <script src="evaluationEngine.js?v=20261205170140"></script>
+    <script src="app.js?v=20261205170140"></script>
   </body>
 </html>
