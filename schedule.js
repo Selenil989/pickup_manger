@@ -267,6 +267,10 @@ function schedMonthHtml(evs, today) {
   var weeks = Math.ceil((schedDiff(gridStart, last) + 1) / 7);
   var byStart = {};
   evs.forEach(function (e) { (byStart[e.start] = byStart[e.start] || []).push(e); });
+  var paidBy = {};   // 날짜별 실제 결제 합계(원장 가격 입력분) — 게임 필터 따름
+  (_schedFilter === 'all' ? Object.keys(getGameConfig()) : [_schedFilter]).forEach(function (g) {
+    loadLedger(g).forEach(function (l) { if (l && l.price != null) { var k = ledgerYMD(l.ts); paidBy[k] = (paidBy[k] || 0) + l.price; } });
+  });
   var cells = '';
   for (var i = 0; i < weeks * 7; i++) {
     var d = schedAdd(gridStart, i), list = (byStart[d] || []).slice().sort(schedSort);
@@ -276,10 +280,13 @@ function schedMonthHtml(evs, today) {
     var more = ic.length > 4 ? '<span class="sch-more">+' + (ic.length - 3) + '</span>' : '';
     var cls = 'sch-cell' + (d.slice(0, 7) !== ym ? ' sch-cell--out' : '') + (d === today ? ' sch-cell--today' : '') + (d === _schedSel ? ' sch-cell--sel' : '');
     var dow = i % 7;
-    cells += '<button class="' + cls + '" data-ymd="' + d + '" aria-label="' + d + (list.length ? ' 일정 ' + list.length + '건' : '') + '">'
+    var paid = paidBy[d] || 0;
+    cells += '<button class="' + cls + '" data-ymd="' + d + '" aria-label="' + d + (list.length ? ' 일정 ' + list.length + '건' : '') + (paid ? ' 결제 ' + paid.toLocaleString() + '원' : '') + '">'
       + '<span class="sch-cell-top"><span class="sch-dnum' + (dow === 0 ? ' sch-dnum--sun' : dow === 6 ? ' sch-dnum--sat' : '') + '">' + (+d.slice(8)) + '</span>'
       + (d === today ? '<span class="sch-today">오늘</span>' : '')
       + '<span class="sch-cell-ics">' + ic.slice(0, ic.length > 4 ? 3 : 4).map(function (e) { return schedEvIcon(e, 'sch-cell-ic'); }).join('') + more + '</span></span>'
+      + (paid ? '<span class="sch-cell-paid"><span class="sch-paid-full">₩' + paid.toLocaleString() + '</span><span class="sch-paid-short">'   // 폰: 칸이 좁아 만 단위로
+        + (paid >= 10000 ? (Math.round(paid / 1000) / 10) + '만' : paid.toLocaleString()) + '</span></span>' : '')
       + '<span class="sch-cell-chips">' + SCHED_KINDS.filter(function (k) { return kinds[k.id]; }).map(function (k) { return schedChip(k.id); }).join('') + '</span>'
       + '</button>';
   }

@@ -3251,6 +3251,8 @@ button.sch-sum:hover { border-color: var(--border-strong); }
 .sch-cell-ic { width: 22px; height: 22px; border-radius: 5px; object-fit: cover; object-position: 50% 15%; background: var(--surface-2); }
 .sch-more { font-size: var(--fs-2xs); color: var(--muted); }
 .sch-cell-chips { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 2px; flex-shrink: 0; }
+.sch-cell-paid { flex-shrink: 0; font-size: var(--fs-xs); font-weight: 800; color: #e5a34d; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sch-paid-short { display: none; }
 
 /* 종류 칩 (VERSION/PICKUP/CONTENTS/BROADCAST) */
 .sch-chip { padding: 1px 4px; border-radius: 4px; border: 1px solid; font-size: var(--fs-2xs); font-weight: 700; line-height: 1.25; letter-spacing: 0.02em; }
@@ -3370,6 +3372,9 @@ button.sch-sum:hover { border-color: var(--border-strong); }
   .sch-cell-ics .sch-cell-ic:nth-child(n+2), .sch-more { display: none; }
   .sch-chip { font-size: 0; padding: 0; width: 8px; height: 8px; border-radius: 50%; }   /* 폰: 칩을 색 점으로 */
   .sch-cell-chips { flex-direction: row; gap: 3px; }
+  .sch-paid-full { display: none; }
+  .sch-paid-short { display: inline; }
+  .sch-cell-paid { font-size: var(--fs-2xs); }
   .sch-wday { grid-template-columns: 1fr; }
   .sch-wday-date { padding-top: 0; }
 }
