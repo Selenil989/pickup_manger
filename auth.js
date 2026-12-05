@@ -204,6 +204,34 @@ window.saveSharedPlanner = function (game, version, startDate, endDate) {
     .then(function (r) { if (r.error) console.warn('[shared planner] 저장 실패:', r.error.message); return r; });
 };
 
+// 공식 일정(캘린더) — shared_planner와 같은 방식: 어드민만 쓰고 전원이 읽는다. 테이블 없으면 조용히 빈 목록.
+var SHARED_SCHED_KEY = 'shared_schedule_cache';
+function fetchSharedSchedule() {
+  return sb.from('shared_schedule').select('id,game,kind,title,char_id,version,start_date,end_date,est,rerun,memo').then(function (r) {
+    if (r.error || !r.data) return;
+    var a = r.data.map(function (x) {
+      return { id: x.id, game: x.game, kind: x.kind, title: x.title || '', charId: x.char_id || '', version: x.version || '',
+        start: x.start_date, end: x.end_date || '', est: !!x.est, rerun: !!x.rerun, memo: x.memo || '' };
+    });
+    try { origSet(SHARED_SCHED_KEY, JSON.stringify(a)); } catch (e) {}
+  }, function () {});
+}
+window.getSharedSchedule = function () {
+  try { var a = JSON.parse(localStorage.getItem(SHARED_SCHED_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+};
+function _afterSchedWrite(r) { return r.error ? r : fetchSharedSchedule().then(function () { return r; }); }
+window.saveSharedSchedule = function (x) {
+  if (!window.IS_ADMIN) return Promise.resolve({ error: { message: '관리자만 저장할 수 있어요.' } });   // RLS도 이중 방어
+  var row = { game: x.game, kind: x.kind, title: x.title || null, char_id: x.charId || null, version: x.version || null,
+    start_date: x.start, end_date: x.end || null, est: !!x.est, rerun: !!x.rerun, memo: x.memo || null, updated_at: new Date().toISOString() };
+  var q = x.id ? sb.from('shared_schedule').update(row).eq('id', x.id) : sb.from('shared_schedule').insert(row);
+  return q.then(_afterSchedWrite);
+};
+window.deleteSharedSchedule = function (id) {
+  if (!window.IS_ADMIN) return Promise.resolve({ error: { message: '관리자만 삭제할 수 있어요.' } });
+  return sb.from('shared_schedule').delete().eq('id', id).then(_afterSchedWrite);
+};
+
 // 다른 기기가 서버를 바꾸면(Realtime) 로컬에 반영 + 현재 화면 갱신. 내 미저장 편집(dirty)은 안 건드림.
 function applyRemote(blob) {
   if (!blob) return;
@@ -259,7 +287,7 @@ function onAuthed(session) {
   window.IS_ADMIN = (session.user.email === ADMIN_EMAIL);
   document.body.classList.toggle('is-admin', session.user.email === ADMIN_EMAIL);
   // 공유 플래너(버전/기간)도 함께 받고 시작 — 먼저 그리면 코드 기본값(옛 버전)으로 계산됨. 실패해도 resolve(코드 기본값 폴백)
-  Promise.all([loadAccount(currentUid), fetchSharedPlanner()]).then(function () {
+  Promise.all([loadAccount(currentUid), fetchSharedPlanner(), fetchSharedSchedule()]).then(function () {
     var gate = document.getElementById('authGate');
     if (gate) gate.style.display = 'none';
     domReady(function () { if (window.appInit) window.appInit(); });

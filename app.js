@@ -2049,6 +2049,11 @@ function openPassEditModal(gameId, type) {
     '  <input class="edit-input" id="passEditComp" type="text" value="' + d.composition.replace(/"/g, '&quot;') + '" placeholder="예) 재화명 300 + 재화명 2,700"></div>',
     '  <div class="edit-row"><label class="edit-label">환산</label>',
     '  <input class="edit-input" id="passEditConv" type="text" value="' + d.conversion.replace(/"/g, '&quot;') + '" placeholder="예) 18.75뽑"></div>',
+    '  <div class="edit-row"><label class="edit-label">가격 (원)</label>',
+    '  <input class="edit-input" id="passEditPrice" type="text" inputmode="numeric" value="' + (d.price || '') + '" placeholder="' + (type === 'monthly' ? '5900' : '12000') + '"></div>',
+    (type === 'regular'
+      ? '  <label class="pass-auto-row"><input type="checkbox" id="passEditAuto"' + (d.auto ? ' checked' : '') + '> 매 버전 구매 — 캘린더에 다음 버전 패스 결제 예정 표시</label>'
+      : '  <div class="pass-auto-row pass-auto-note">월정액은 만료일이 있으면 캘린더에 결제 예정으로 표시돼요</div>'),
     '</div>',
     '<div class="detail-footer">',
     '  <button class="detail-btn-cancel" onclick="closePassEditModal()">취소</button>',
@@ -2062,8 +2067,10 @@ function openPassEditModal(gameId, type) {
 function savePassEditModal(gameId, type) {
   var comp = document.getElementById('passEditComp').value.trim();
   var conv = document.getElementById('passEditConv').value.trim();
+  var price = parseInt(document.getElementById('passEditPrice').value.replace(/[^0-9]/g, ''), 10) || 0;
+  var auto = document.getElementById('passEditAuto');
   var data = loadPassData(gameId);
-  data[type] = { composition: comp, conversion: conv };
+  data[type] = { composition: comp, conversion: conv, price: price, auto: !!(auto && auto.checked) };
   savePassData(gameId, data);
   closePassEditModal();
   renderCurrencyPage();
@@ -2081,6 +2088,19 @@ function loadMonthlyPassEndDate(gameId) {
 
 function saveMonthlyPassEndDate(gameId, dateStr) {
   try { localStorage.setItem('pickup_manager_monthly_pass_' + gameId, dateStr); } catch(e) {}
+}
+// 월정액 +30일 (재화 화면 +30일 버튼 · 캘린더 결제 기록 공용). 새 만료일 반환
+function extendMonthlyPass(gameId) {
+  var endDate = loadMonthlyPassEndDate(gameId);
+  var base    = passResetToday();
+  if (endDate) {
+    var d = new Date(endDate); d.setHours(0,0,0,0);
+    if (d > base) base = d;   // 이미 만료됐으면 오늘부터 30일 (지난 날짜에 더하면 그대로 만료)
+  }
+  base.setDate(base.getDate() + 30);
+  var newEnd = toLocalYMD(base);
+  saveMonthlyPassEndDate(gameId, newEnd);
+  return newEnd;
 }
 
 // 로컬 타임존 기준 YYYY-MM-DD. toISOString()은 UTC로 변환돼 KST(UTC+9)에선 하루 밀리는
@@ -3076,16 +3096,7 @@ function renderCurrencyPage() {
   var mpBtn = document.getElementById('mpAddBtn');
   if (mpBtn) {
     mpBtn.addEventListener('click', function() {
-      var gid     = this.dataset.game;
-      var endDate = loadMonthlyPassEndDate(gid);
-      var base    = passResetToday();
-      if (endDate) {
-        var d = new Date(endDate); d.setHours(0,0,0,0);
-        if (d > base) base = d;   // 이미 만료됐으면 오늘부터 30일 (지난 날짜에 더하면 그대로 만료)
-      }
-      base.setDate(base.getDate() + 30);
-      var newEnd = toLocalYMD(base);
-      saveMonthlyPassEndDate(gid, newEnd);
+      var newEnd = extendMonthlyPass(this.dataset.game);
       var days  = calcMonthlyPassDays(newEnd);
       var label = days <= 0 ? '만료' : 'D-' + days;
       var badge = document.getElementById('monthlyPassBadge');

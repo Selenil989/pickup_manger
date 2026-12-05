@@ -24,6 +24,7 @@
   --ev-contents:  #a855f7;
   --ev-contents-text: #d8b4fe;
   --ev-broadcast: #ff4a42;
+  --ev-pay: #f472b6;
 
   /* Recommendation states */
   --must:      #ff4d6d;
@@ -3257,6 +3258,7 @@ button.sch-sum:hover { border-color: var(--border-strong); }
 .sch-chip--pickup    { color: var(--ev-pickup);    background: rgba(124, 140, 255, 0.15); border-color: rgba(124, 140, 255, 0.5); }
 .sch-chip--contents  { color: var(--ev-contents-text); background: rgba(168, 85, 247, 0.15); border-color: rgba(168, 85, 247, 0.4); }
 .sch-chip--broadcast { color: var(--ev-broadcast); background: rgba(255, 74, 66, 0.15); border-color: rgba(255, 74, 66, 0.5); }
+.sch-chip--pay       { color: var(--ev-pay);       background: rgba(244, 114, 182, 0.15); border-color: rgba(244, 114, 182, 0.5); }
 .sch-lchip { padding: 1px 6px; border-radius: 4px; border: 1px solid; font-size: var(--fs-2xs); font-weight: 700; white-space: nowrap; }
 .sch-lchip--rerun { color: #ffb14d; background: rgba(255, 177, 77, 0.15); border-color: rgba(255, 177, 77, 0.5); }
 .sch-lchip--mine  { color: var(--muted); background: var(--surface-2); border-color: var(--border-strong); }
@@ -3316,9 +3318,33 @@ button.sch-sum:hover { border-color: var(--border-strong); }
 .sch-rec-name { font-weight: 700; font-size: var(--fs-sm); }
 .sch-rec-n { font-size: var(--fs-xs); color: var(--muted); }
 .sch-rec-go { margin-left: auto; font-size: var(--fs-xs); color: var(--accent); }
-.sch-sheet-foot { margin-top: 10px; }
+.sch-sheet-foot { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
 .sch-btn { height: 36px; padding: 0 14px; border: 1px dashed var(--border-strong); border-radius: var(--radius-ctl); background: none; color: var(--muted); font-size: var(--fs-sm); cursor: pointer; }
 .sch-btn:hover { color: var(--accent); border-color: var(--accent); }
+.sch-btn--admin { border-style: solid; border-color: rgba(124, 140, 255, 0.5); color: var(--accent); }
+.sch-btn--primary { border-style: solid; border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.sch-btn--primary:hover { color: var(--on-accent); filter: brightness(1.08); }
+.sch-btn--primary:disabled { opacity: 0.6; cursor: wait; }
+.sch-btn--danger { border-style: solid; color: var(--ev-broadcast); border-color: rgba(255, 74, 66, 0.5); margin-right: auto; }
+.sch-btn--danger:hover { color: var(--ev-broadcast); border-color: var(--ev-broadcast); }
+.sch-edit { font-size: var(--fs-md); }
+.sch-edit:hover { color: var(--accent); border-color: var(--accent); }
+
+/* 관리자 공식 일정 폼 */
+.sch-form { display: flex; flex-direction: column; gap: 8px; }
+.sch-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.sch-form-wide { grid-column: 1 / -1; }
+.sch-form-f { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
+.sch-form-f input, .sch-form-f select { height: 36px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-ctl);
+  background: var(--bg); color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: 500; color-scheme: dark; }
+.sch-form-f input:focus-visible, .sch-form-f select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sch-form-f select option { background: var(--surface); }
+.sch-form-checks { flex-direction: row; align-items: flex-end; gap: 16px; padding-bottom: 8px; }
+.sch-form-check { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--text); cursor: pointer; }
+.sch-form-check input { width: 16px; height: 16px; accent-color: var(--accent); }
+.sch-form-err { min-height: 1em; font-size: var(--fs-xs); color: var(--ev-broadcast); }
+.sch-form-btns { justify-content: flex-end; }
+@media (max-width: 560px) { .sch-form-grid { grid-template-columns: 1fr; } }
 
 /* 재화 기록 보기 안의 기존 원장 달력 */
 .sch-ledger { padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); }
@@ -3347,3 +3373,12 @@ button.sch-sum:hover { border-color: var(--border-strong); }
   .sch-wday { grid-template-columns: 1fr; }
   .sch-wday-date { padding-top: 0; }
 }
+
+/* 결제 예정 → 결제 기록 버튼 · 패스 설정 '매 버전 구매' */
+.sch-pay-btn { flex-shrink: 0; height: 32px; padding: 0 10px; border: 1px solid rgba(244, 114, 182, 0.55); border-radius: 8px; background: rgba(244, 114, 182, 0.1);
+  color: var(--ev-pay); font: inherit; font-size: var(--fs-xs); font-weight: 700; cursor: pointer; white-space: nowrap; }
+.sch-pay-btn:hover { background: rgba(244, 114, 182, 0.2); }
+.sch-pay-btn:focus-visible { outline: 2px solid var(--ev-pay); outline-offset: 2px; }
+.pass-auto-row { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--text); cursor: pointer; }
+.pass-auto-row input { width: 16px; height: 16px; accent-color: var(--accent); }
+.pass-auto-note { color: var(--muted); font-size: var(--fs-xs); cursor: default; }
