@@ -1415,7 +1415,7 @@ async function syncHsrCharacters() {
     // 위키가 원본과 같은 페이지를 쓰는 수렵 Mar.7th는 별도 확정일 유지
     const wikiDate = c.id === 'mar7th2' ? '2024-07-31' : wikiDates[hsrNormName(c.name)];
     if (wikiDate && c.releaseDate !== wikiDate) { c.releaseDate = wikiDate; report.datesUpdated++; }
-    if (c.releaseDate) c.isReleased = c.releaseDate <= today;
+    if (c.releaseDate && !c.dateEstimated) c.isReleased = c.releaseDate <= today;   // 추정 날짜는 날짜로 출시 처리 안 함
 
     const up = upByTag[c.id];
     if (up) {
@@ -1621,7 +1621,7 @@ async function syncWuwaCharacters() {
     const wikiTitle = /^Rover:/i.test(c.name || '') ? 'Rover' : (c.name || '').replace(/[:]/g, '');
     const d = wikiDates[hsrNormName(wikiTitle)];
     if (d && c.releaseDate !== d) { c.releaseDate = d; report.datesUpdated++; }
-    if (c.releaseDate) c.isReleased = c.releaseDate <= today;
+    if (c.releaseDate && !c.dateEstimated) c.isReleased = c.releaseDate <= today;   // 추정 날짜는 날짜로 출시 처리 안 함
   }
 
   // 3) 속성/무기 아이콘
@@ -1783,7 +1783,7 @@ async function syncEndfieldCharacters() {
     const explicit = dateByNorm[hsrNormName(c.name)];
     const d = explicit || (!c.releaseDate ? launchDate : null);
     if (d && c.releaseDate !== d) { c.releaseDate = d; report.datesUpdated++; }
-    if (c.releaseDate) c.isReleased = c.releaseDate <= today;
+    if (c.releaseDate && !c.dateEstimated) c.isReleased = c.releaseDate <= today;   // 추정 날짜는 날짜로 출시 처리 안 함
     // 비어있는 한글명 보충
     if (!c.nameKo) {
       const up = Object.values(charTable).find((u) => u.engName && wuwaSlugify(u.engName) === c.id);

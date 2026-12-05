@@ -82,8 +82,9 @@ function isCardGridGame(gameId) { return !!CARD_GRID_CONFIG[gameId]; }
 
 // 출시 여부는 releaseDate가 있으면 오늘 날짜와 비교해 동적으로 판단한다.
 // (저장된 isReleased 값은 날짜가 지나도 안 바뀌므로, 출시 예정 딱지가 자동으로 떨어지도록)
+// 단 추정 날짜(dateEstimated)는 날짜가 지나도 자동 출시 처리하지 않는다 — 확정 전엔 isReleased를 따름(추정이 틀려 미출시 캐릭이 '출시'로 뜨던 문제)
 function charIsReleased(dc) {
-  if (dc && dc.releaseDate) {
+  if (dc && dc.releaseDate && !dc.dateEstimated) {
     var r = /^\d{8}$/.test(dc.releaseDate)
       ? dc.releaseDate.slice(0, 4) + '-' + dc.releaseDate.slice(4, 6) + '-' + dc.releaseDate.slice(6)
       : dc.releaseDate;
@@ -465,7 +466,9 @@ function mergeSavedCharacters(gameId, sourceChars) {
     var sc = savedChars[j];
     if (!sc || used[sc.id]) continue;
     // 동기화 게임도 image는 리포 값 사용 — 이미지 파일명 변경(.png→.webp) 시 저장된 옛 이름이 덮어써 깨지는 것 방지
-    if (srcById[sc.id]) merged.push(sourceWins ? srcById[sc.id] : (srcById[sc.id].image ? Object.assign({}, sc, { image: srcById[sc.id].image }) : sc));
+    // 출시 정보(날짜·출시 여부·추정 표시)도 리포 값 — 주간 자동 갱신이 검증해 고친 값이 캐시된 사용자에게도 반영되게
+    var src = srcById[sc.id];
+    if (src) merged.push(sourceWins ? src : Object.assign({}, sc, { image: src.image || sc.image, releaseDate: src.releaseDate || sc.releaseDate, isReleased: src.isReleased, dateEstimated: src.dateEstimated }));
     else merged.push(sc);  // 사용자 생성 캐릭터
     used[sc.id] = true;
   }

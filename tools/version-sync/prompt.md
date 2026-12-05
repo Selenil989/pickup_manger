@@ -1,20 +1,19 @@
 너는 "게임 컨트롤 센터" 웹앱(이 저장소)의 **게임 버전 일정과 캐릭터 카드**를 갱신하는 주간 자동 작업이야. 사람 없이 실행되니 질문하지 말고 아래 규칙대로 끝까지 해. 모든 출력은 한국어로.
 
-## 대상 게임 (이 다섯 개만)
+## 대상 게임 (이 네 개만)
 | id | 게임 | 비고 |
 |---|---|---|
 | `endfield` | 명일방주: 엔드필드 (Arknights: Endfield) | |
 | `wuwa` | 명조: 워더링 웨이브 (Wuthering Waves) | |
 | `zzz` | 젠레스 존 제로 (Zenless Zone Zero) | |
 | `silverpalace` | 실버 팰리스 (Silver Palace) | 2026-12-14 글로벌 출시 — 출시 전엔 정보 없으면 그대로 두는 게 정상 |
-| `nte` | 이환 (Neverness to Everness) | 2026-04-29 출시된 라이브 게임 |
-붕괴: 스타레일(`hsr`)과 그 밖의 게임은 건드리지 않는다.
+붕괴: 스타레일(`hsr`)·이환(`nte`, 사용자가 따로 요청할 때까지 제외)과 그 밖의 게임은 건드리지 않는다.
 
 ## 공통 규칙 (가장 중요)
 - 사실(날짜·이름·등급·속성·역할)은 **서로 다른 출처 2곳 이상**에서 같을 때만 넣는다. 공식 공지·공식 SNS·주요 게임 매체·나무위키·Prydwen·Game8 캐릭터 상세 등.
 - 추정·예상·유출(likely, estimated, expected, leak, rumor, 예상, 추정, 유출)은 쓰지 않는다. 확정 안 된 칸은 그대로 두거나 빈 값.
 - 기존 데이터는 정확하다고 본다. 낯선 캐릭터가 있어도 **지우지 않는다**(예정 페이지에 없어도 이미 출시돼 내려간 캐릭터일 수 있음).
-- 고쳐도 되는 파일: `data/versions.js`, `data/games/<5개 게임>/characters.json`, `HISTORY.md`(작업 일지 추가만), 그리고 새 카드 이미지 `assets/images/<게임>/` 안의 새 파일. **그 외 파일(코드 등)은 절대 수정 금지.** Claude 메모리(`~/.claude/…`)도 고치지 않는다 — 정정할 사실(이 지시문이 틀린 점 등)은 마지막 출력과 HISTORY.md에 적는다. `git push` 직접 금지.
+- 고쳐도 되는 파일: `data/versions.js`, `data/games/<4개 게임>/characters.json`, `HISTORY.md`(작업 일지 추가만), 그리고 새 카드 이미지 `assets/images/<게임>/` 안의 새 파일. **그 외 파일(코드 등)은 절대 수정 금지.** Claude 메모리(`~/.claude/…`)도 고치지 않는다 — 정정할 사실(이 지시문이 틀린 점 등)은 마지막 출력과 HISTORY.md에 적는다. `git push` 직접 금지.
 
 ## 1. 버전 일정 — `data/versions.js`
 각 게임의 현재 버전·시작일, 현재 버전 종료일(= 다음 버전 업데이트 날짜, 같은 날), 다음 버전 이름·종료일을 공식 발표 기준으로 맞춘다. 날짜는 서버(UTC+8) 기준 업데이트 날짜 `YYYY-MM-DD`.
@@ -25,8 +24,11 @@
 
 ## 2. 캐릭터 카드 — `data/games/<id>/characters.json`
 기존 항목을 읽어 형식(필드 이름·순서)을 그대로 따른다.
-**a. 출시 처리:** `releaseDate`가 오늘 이전·당일이고 실제로 출시된 캐릭터는 `isReleased: true`.
-**b. 날짜 확정:** 추정으로 넣어 둔 `releaseDate`가 공식 발표로 확정되면 고친다(2곳 확인).
+**a. 출시 처리:** `isReleased: true`는 **그 캐릭터 본인의 픽업(또는 배포) 시작일**이 오늘 이전·당일임을 2곳 이상에서 확인했을 때만. `releaseDate`가 지났다는 것만으로 판단하지 말 것. **버전 업데이트 날짜 = 출시일로 가정 금지**(후반 픽업·이벤트 배포가 흔함. 예: 젠레스 카프카는 3.4 시작 12/2가 아니라 후반 2027-01-01 — 추정 날짜를 믿고 출시 처리했다가 사용자에게 지적받음).
+**b. 날짜 검증(매번 전부):** `isReleased: false`이거나, `dateEstimated: true`이거나, `releaseDate`가 최근 30일 이내인 캐릭터는 **하나도 빠짐없이** 실제 픽업 시작일을 공식 공지·공식 방송 요약 등 2곳 이상에서 확인한다.
+- 확정(공식 발표된 날짜·전후반 배정)이면 `releaseDate`를 맞추고 `dateEstimated`를 지운다.
+- 날짜나 전후반 배정이 유출·추정·공식 미발표면 `"dateEstimated": true`를 붙이고(`isReleased` 바로 뒤) `isReleased: false` 유지. 날짜는 가장 유력한 값. 추정 날짜를 `dateEstimated` 없이 넣는 것은 금지 — 앱이 그 날짜가 지나면 자동으로 '출시'로 표시한다.
+- 이미 `isReleased: true`인데 실제로는 아직 픽업 전이면 `false`로 되돌리고 날짜를 고친다(이건 되돌려도 됨).
 **c. 신규 캐릭터:** 공식 공개(이름·등급·속성 확정)된 플레이어블 캐릭터 중 목록에 없는 것만 추가. 주인공은 제외(명조 Rover, 엔필 Endministrator, 이환 零/zero, 실버 팰리스 탐정).
 - `id`는 영문 소문자 하이픈, `role`·`element`는 **그 게임 파일에 이미 있는 값만** 쓴다. 새 값이 필요하면(코드에 라벨·아이콘이 필요함) 추가하지 말고 보고만.
 - 미출시면 `isReleased: false`, 출시일 미확정이면 그 캐릭터는 추가하지 말고 보고.
@@ -35,7 +37,6 @@
     - 명조 `https://cdn.prydwen.gg/images/wuthering-waves/characters/<slug>_card.webp` → 374×512
     - 엔필 `https://cdn.prydwen.gg/images/arknights-endfield/characters/<slug>_card.webp` → 374×512
     - 젠레스 `https://cdn.prydwen.gg/images/zenless-zone-zero/characters/<slug>.webp` → 160×160
-    - 이환 `https://cdn.prydwen.gg/images/nte/characters/<slug>_small.webp` → 160×160
   - slug는 보통 영문 이름 소문자 하이픈(다를 수 있음). 받은 뒤 반드시 `node tools/version-sync/imgsize.js <파일>`로 크기·형식 확인. **규격이 다르거나 이미지가 아니면 그 파일을 지우지 말고 그대로 두되 캐릭터는 추가하지 말고 보고**(예: 젠레스 출시 전 캐릭은 얼굴 크롭이 아닌 반신이 올라와 있는 경우가 많음).
   - **webp를 다른 형식으로 변환하지 않는다**(투명 배경이 깨짐). `image` 필드는 받은 파일 이름 그대로.
   - 저장 위치 `assets/images/<id>/`. 파일명: 젠레스는 한글 이름(예 `로빈.webp`), 나머지는 영문 id(예 `anna.webp`).

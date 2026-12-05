@@ -108,7 +108,7 @@ function schedEventsForGame(g) {
     var sp = schedSpanOf(spans, c.releaseDate);
     var end = sp ? (c.releaseDate < sp.mid ? sp.mid : sp.end) : schedAdd(c.releaseDate, 21);
     evs.push({ game: g, kind: 'pickup', title: c.nameKo || c.name || c.id, charId: c.id, image: c.image || '',
-      version: c.version || (sp ? sp.ver : ''), start: c.releaseDate, end: end, est: false, src: 'auto' });
+      version: c.version || (sp ? sp.ver : ''), start: c.releaseDate, end: end, est: !!c.dateEstimated, src: 'auto' });
   });
   // 공유 일정(관리자 입력): 같은 캐릭터의 자동 픽업은 공유 값으로 대체
   var shared = (window.getSharedSchedule ? window.getSharedSchedule() : []).filter(function (x) { return x && x.game === g && x.start && x.kind; });
