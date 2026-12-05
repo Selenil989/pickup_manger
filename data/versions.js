@@ -5,5 +5,6 @@
 window.VERSION_SCHEDULE = {
   "zzz":      { "version": "3.4", "startDate": "2026-12-02", "endDate": "",           "next": null,                                "checked": "2026-12-06" },
   "wuwa":     { "version": "3.8", "startDate": "2026-11-12", "endDate": "2026-12-22", "next": { "version": "4.0", "endDate": "" }, "checked": "2026-12-06" },
-  "endfield": { "version": "1.7", "startDate": "2026-11-25", "endDate": "",           "next": null,                                "checked": "2026-12-06" }
+  "endfield": { "version": "1.7", "startDate": "2026-11-25", "endDate": "",           "next": null,                                "checked": "2026-12-06" },
+  "nte":      { "version": "1.5", "startDate": "2026-11-11", "endDate": "2026-12-23", "next": { "version": "1.6", "endDate": "" }, "checked": "2026-12-06" }
 };

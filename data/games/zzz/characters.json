@@ -817,7 +817,7 @@
     "specialElement": null,
     "releaseDate": "2026-08-19",
     "releaseOrder": null,
-    "isReleased": false
+    "isReleased": true
   },
   {
     "id": "claret_flint",
@@ -832,7 +832,7 @@
     "specialElement": null,
     "releaseDate": "2026-09-09",
     "releaseOrder": null,
-    "isReleased": false
+    "isReleased": true
   },
   {
     "id": "roxy",
@@ -845,9 +845,9 @@
     "role": "stun",
     "element": "wind",
     "specialElement": null,
-    "releaseDate": "2026-09-09",
+    "releaseDate": "2026-09-30",
     "releaseOrder": null,
-    "isReleased": false
+    "isReleased": true
   },
   {
     "id": "phoenix",
@@ -861,7 +861,7 @@
     "image": "피닉스.webp",
     "basePerformance": null,
     "releaseDate": "2026-10-21",
-    "isReleased": false,
+    "isReleased": true,
     "releaseOrder": null
   },
   {
@@ -876,7 +876,7 @@
     "image": "세베리안.webp",
     "basePerformance": null,
     "releaseDate": "2026-11-11",
-    "isReleased": false,
+    "isReleased": true,
     "releaseOrder": null
   },
   {
@@ -891,7 +891,7 @@
     "image": "선브링어.webp",
     "basePerformance": null,
     "releaseDate": "2026-12-02",
-    "isReleased": false,
+    "isReleased": true,
     "releaseOrder": null
   },
   {
@@ -906,7 +906,7 @@
     "image": "카프카.webp",
     "basePerformance": null,
     "releaseDate": "2026-12-02",
-    "isReleased": false,
+    "isReleased": true,
     "releaseOrder": null
   },
   {
@@ -921,7 +921,7 @@
     "image": "로빈.webp",
     "basePerformance": null,
     "releaseDate": "2026-12-02",
-    "isReleased": false,
+    "isReleased": true,
     "releaseOrder": null
   }
 ]

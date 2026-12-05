@@ -940,7 +940,7 @@
     "image": "qingxiao.webp",
     "basePerformance": null,
     "releaseDate": "2026-08-20",
-    "isReleased": false,
+    "isReleased": true,
     "version": ""
   },
   {
@@ -956,7 +956,7 @@
     "image": "jingran.webp",
     "basePerformance": null,
     "releaseDate": "2026-09-10",
-    "isReleased": false,
+    "isReleased": true,
     "version": ""
   },
   {
@@ -972,7 +972,7 @@
     "image": "hsin.webp",
     "basePerformance": null,
     "releaseDate": "2026-09-30",
-    "isReleased": false,
+    "isReleased": true,
     "version": ""
   },
   {
@@ -988,7 +988,7 @@
     "image": "suoming.webp",
     "basePerformance": null,
     "releaseDate": "2026-10-22",
-    "isReleased": false,
+    "isReleased": true,
     "version": ""
   },
   {
@@ -1004,7 +1004,7 @@
     "image": "lily.webp",
     "basePerformance": null,
     "releaseDate": "2026-11-12",
-    "isReleased": false,
+    "isReleased": true,
     "version": ""
   },
   {

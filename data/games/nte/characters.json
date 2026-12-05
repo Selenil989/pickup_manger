@@ -296,7 +296,7 @@
     "image": "linko.webp",
     "basePerformance": null,
     "releaseDate": "2026-09-09",
-    "isReleased": false,
+    "isReleased": true,
     "version": "1.3"
   },
   {
@@ -326,7 +326,7 @@
     "image": "blackbird.webp",
     "basePerformance": null,
     "releaseDate": "2026-09-30",
-    "isReleased": false,
+    "isReleased": true,
     "version": "1.0"
   },
   {
@@ -341,7 +341,7 @@
     "image": "akanerin.webp",
     "basePerformance": null,
     "releaseDate": "2026-10-21",
-    "isReleased": false,
+    "isReleased": true,
     "version": "1.0"
   },
   {
@@ -356,7 +356,7 @@
     "image": "elyms.webp",
     "basePerformance": null,
     "releaseDate": "2026-11-11",
-    "isReleased": false,
+    "isReleased": true,
     "version": "1.5"
   },
   {
@@ -371,7 +371,7 @@
     "image": "exe.webp",
     "basePerformance": null,
     "releaseDate": "2026-12-02",
-    "isReleased": false,
+    "isReleased": true,
     "version": "1.5"
   },
   {
