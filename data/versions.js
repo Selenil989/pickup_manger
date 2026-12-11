@@ -3,8 +3,9 @@
 //   version/startDate: 현재 버전 · endDate: 현재 버전 종료일 = 다음 버전 시작일 (미발표면 "")
 //   next: 다음 버전 이름·종료일 (endDate가 있을 때만 쓰임, 미발표면 null) · checked: 마지막 확인일
 window.VERSION_SCHEDULE = {
-  "zzz":      { "version": "3.4", "startDate": "2026-12-02", "endDate": "",           "next": null,                                "checked": "2026-12-06" },
-  "wuwa":     { "version": "3.8", "startDate": "2026-11-12", "endDate": "2026-12-22", "next": { "version": "4.0", "endDate": "" }, "checked": "2026-12-06" },
-  "endfield": { "version": "1.7", "startDate": "2026-11-25", "endDate": "",           "next": null,                                "checked": "2026-12-06" },
-  "nte":      { "version": "1.5", "startDate": "2026-11-11", "endDate": "2026-12-23", "next": { "version": "1.6", "endDate": "" }, "checked": "2026-12-06" }
+  "zzz":          { "version": "3.4", "startDate": "2026-12-02", "endDate": "2027-01-13", "next": { "version": "3.5", "endDate": "" }, "checked": "2026-12-11" },
+  "wuwa":         { "version": "3.8", "startDate": "2026-11-12", "endDate": "2026-12-22", "next": { "version": "4.0", "endDate": "" }, "checked": "2026-12-06" },
+  "endfield":     { "version": "1.7", "startDate": "2026-11-25", "endDate": "2027-01-07", "next": { "version": "2.0", "endDate": "" }, "checked": "2026-12-11" },
+  "nte":          { "version": "1.5", "startDate": "2026-11-11", "endDate": "2026-12-23", "next": { "version": "1.6", "endDate": "" }, "checked": "2026-12-06" },
+  "silverpalace": { "version": "1.0", "startDate": "2026-12-14", "endDate": "",           "next": null,                                "checked": "2026-12-11" }
 };
