@@ -1401,6 +1401,8 @@ body:not(.is-admin) .planner-advance-btn { display: none; }
 }
 .game-card:hover { color: var(--text); border-color: var(--border-strong); }
 .game-card.active { background: var(--accent-bg); border-color: var(--accent); color: var(--text); font-weight: 700; }
+.game-card { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }   /* 폰 길게 눌러 순서 변경 — 글자 선택·이미지 메뉴 방지 */
+.game-card img { -webkit-user-drag: none; }   /* 아이콘 이미지만 따로 끌려 나오지 않게(끌면 버튼째로) */
 .game-card.game-dragging { opacity: 0.4; }
 .game-card-icon {
   width: 30px;

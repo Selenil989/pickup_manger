@@ -572,7 +572,7 @@ function renderGameSelect() {
     var btn = document.createElement('button');
     btn.className = 'game-card' + (gameId === appState.currentGame ? ' active' : '');
     btn.dataset.game = gameId;
-    btn.draggable = true;
+    btn.draggable = !window.matchMedia || window.matchMedia('(pointer: fine)').matches;   // 터치 기기는 길게 누르기 방식(init의 touch)만 — 기본 드래그와 겹치지 않게
     btn.innerHTML = iconHtml + '<span class="game-card-name">' + escAttr(config[gameId].name || gameId) + '</span>';
     list.appendChild(btn);
   }
@@ -3817,8 +3817,16 @@ function init() {
         }
       });
 
-      // 게임 목록 드래그앤드롭 순서 변경 (가로 게임 줄 — 중점 기준 왼쪽/오른쪽 삽입)
+      // 게임 목록 드래그앤드롭 순서 변경 (가로 게임 줄 — 중점 기준 왼쪽/오른쪽 삽입). PC=마우스 드래그, 폰=길게 눌러 잡고 끌기(아래 touch)
       var gameDragSrc = null;
+      function gameMoveNear(src, card, clientX) {
+        var rect = card.getBoundingClientRect();
+        gameListEl.insertBefore(src, clientX > rect.left + rect.width / 2 ? card.nextSibling : card);
+      }
+      function gameSaveOrder() {
+        reorderGames(Array.prototype.slice.call(gameListEl.querySelectorAll(".game-card")).map(function(c) { return c.dataset.game; }));
+        renderGameSelect();
+      }
       gameListEl.addEventListener("dragstart", function(e) {
         var card = e.target.closest(".game-card");
         if (!card) return;
@@ -3833,29 +3841,55 @@ function init() {
         if (!gameDragSrc) return;
         var card = e.target.closest(".game-card");
         if (!card || card === gameDragSrc) return;
-        var rect = card.getBoundingClientRect();
-        if (e.clientX > rect.left + rect.width / 2) {
-          gameListEl.insertBefore(gameDragSrc, card.nextSibling);
-        } else {
-          gameListEl.insertBefore(gameDragSrc, card);
-        }
+        gameMoveNear(gameDragSrc, card, e.clientX);
       });
       gameListEl.addEventListener("drop", function(e) {
         e.preventDefault();
         if (!gameDragSrc) return;
         gameDragSrc.classList.remove("game-dragging");
-        var order = Array.prototype.slice.call(gameListEl.querySelectorAll(".game-card"))
-          .map(function(c) { return c.dataset.game; });
-        reorderGames(order);
         gameDragSrc = null;
         setTimeout(function() { _gameDragging = false; }, 0);
-        renderGameSelect();
+        gameSaveOrder();
       });
       gameListEl.addEventListener("dragend", function() {
         if (gameDragSrc) gameDragSrc.classList.remove("game-dragging");
         gameDragSrc = null;
         setTimeout(function() { _gameDragging = false; }, 0);
       });
+
+      // 폰(터치): 브라우저 기본 드래그가 터치에선 안 됨 → 0.35초 길게 눌러 잡은 뒤 끌기. 잡기 전에 움직이면 기존처럼 가로 스크롤
+      var touchSrc = null, touchTimer = null, touchX0 = 0, touchY0 = 0;
+      function gameTouchReset() {
+        clearTimeout(touchTimer); touchTimer = null;
+        if (touchSrc) touchSrc.classList.remove("game-dragging");
+        touchSrc = null;
+        setTimeout(function() { _gameDragging = false; }, 400);   // 손 뗀 뒤 따라오는 click이 게임 전환으로 처리되지 않게
+      }
+      gameListEl.addEventListener("touchstart", function(e) {
+        var card = e.target.closest(".game-card");
+        if (!card || e.touches.length > 1) return;
+        touchX0 = e.touches[0].clientX; touchY0 = e.touches[0].clientY;
+        clearTimeout(touchTimer);
+        touchTimer = setTimeout(function() {
+          touchSrc = card; _gameDragging = true;
+          card.classList.add("game-dragging");
+          if (navigator.vibrate) navigator.vibrate(15);
+        }, 350);
+      }, { passive: true });
+      gameListEl.addEventListener("touchmove", function(e) {
+        var t = e.touches[0];
+        if (!touchSrc) {
+          if (touchTimer && (Math.abs(t.clientX - touchX0) > 8 || Math.abs(t.clientY - touchY0) > 8)) { clearTimeout(touchTimer); touchTimer = null; }
+          return;
+        }
+        e.preventDefault();   // 잡은 뒤엔 스크롤 대신 이동
+        var el = document.elementFromPoint(t.clientX, t.clientY);
+        var card = el && el.closest(".game-card");
+        if (card && card !== touchSrc && card.parentNode === gameListEl) gameMoveNear(touchSrc, card, t.clientX);
+      }, { passive: false });
+      gameListEl.addEventListener("touchend", function() { if (touchSrc) gameSaveOrder(); gameTouchReset(); });
+      gameListEl.addEventListener("touchcancel", gameTouchReset);
+      gameListEl.addEventListener("contextmenu", function(e) { if (touchTimer || touchSrc) e.preventDefault(); });   // 길게 누르기 메뉴(이미지 저장 등) 막기
 
       document.querySelector(".sidebar-nav").addEventListener("click", function(e) {
         var btn = e.target.closest(".nav-tab");
