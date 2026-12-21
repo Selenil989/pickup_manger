@@ -536,7 +536,7 @@
     "image": "mimino.webp",
     "basePerformance": null,
     "releaseDate": "2026-12-16",
-    "isReleased": false,
+    "isReleased": true,
     "version": "1.7"
   }
 ]

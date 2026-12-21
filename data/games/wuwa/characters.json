@@ -1021,7 +1021,6 @@
     "basePerformance": null,
     "releaseDate": "2026-12-22",
     "isReleased": false,
-    "dateEstimated": true,
     "version": "4.0"
   },
   {
@@ -1036,9 +1035,8 @@
     "weaponType": "pistols",
     "image": "lucielle.webp",
     "basePerformance": null,
-    "releaseDate": "2027-01-12",
+    "releaseDate": "2027-01-14",
     "isReleased": false,
-    "dateEstimated": true,
     "version": "4.0"
   }
 ]
