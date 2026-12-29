@@ -1,5 +1,5 @@
 """python test_reader.py — 사이트 아이콘과 만든 숫자로 찾기·읽기·거르기·연결을 확인한다."""
-import json, random, sys, threading, time, urllib.error, urllib.request
+import json, random, sys, threading, urllib.error, urllib.request
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -42,38 +42,44 @@ for height in (1440, 1080):
                     curs = rnd.sample(list(icons[game]), 2)
                     want = {c: rnd.choice([0, 7, rnd.randrange(10, 100), rnd.randrange(1000, 99999), rnd.randrange(100000, 999999)]) for c in curs}
                     dark = bool(bg) or rnd.random() < 0.6
-                    got, _ = reader.read(screen(game, want, fmt, font, dark, height, bg), height, icons[game], ocr)
+                    got = reader.read(screen(game, want, fmt, font, dark, height, bg), height, icons[game], ocr)
                     total += len(want)
                     missed += [(font, height, dark, fmt.format(n)) for c, n in want.items() if c not in got]
                     wrong += [(game, font, height, dark, want, got) for c, n in got.items() if want.get(c) != n]
 print(f"{total}개 중 못 읽음 {len(missed)}, 틀림 {len(wrong)}", missed, wrong)
 assert not wrong and len(missed) <= total * 0.1
 
-# 연달아 두 번 같은 값만, 바뀔 때만 적는다
-wt = reader.Watcher()
-for n in (100, 100, 100, 130, 160, 160):
-    wt.see("wuwa", {"astrite": n})
-assert [c["n"] for c in wt.changes] == [100, 160] and wt.changes[0]["ts"] < wt.changes[1]["ts"]
+# 연달아 두 번 같게 읽힌 수만 믿고, 끝까지 못 읽으면 까닭을 알린다
+def looks(*seen):
+    it = iter(seen)
+    return reader.look(lambda: next(it), 10)
 
-# 내 사이트에서 온 요청만 받고, 끄기가 된다
-srv = reader.make_server(wt, 0)
+
+a, b = ("wuwa", "astrite"), ("wuwa", "moonlight")
+assert looks(({a: 100}, ""), ({a: 130}, ""), ({a: 160}, ""), ({a: 160}, "")) == ({"wuwa": {"astrite": 160}}, "")
+assert looks(({}, "empty"), ({a: 5}, ""), ({a: 5, b: 7}, ""), ({a: 5, b: 7}, "")) == ({"wuwa": {"astrite": 5, "moonlight": 7}}, "")
+assert reader.look(lambda: ({}, "covered"), 0) == ({}, "covered")
+
+# 내 사이트에서 온 요청만 받고, 다 읽은 결과를 한 번 건네면 꺼진다
+result = {"done": False}
+srv = reader.make_server(result, 0)
 th = threading.Thread(target=srv.serve_forever)
 th.start()
-url = f"http://127.0.0.1:{srv.server_port}/"
 
 
-def ask(path="", origin=None, method="GET"):
+def ask(origin=None):
     try:
-        with urllib.request.urlopen(urllib.request.Request(url + path, headers={"Origin": origin} if origin else {}, method=method), timeout=5) as r:
-            return r.status, r.read()
+        with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{srv.server_port}/", headers={"Origin": origin} if origin else {}), timeout=5) as r:
+            return r.status, json.loads(r.read())
     except urllib.error.HTTPError as e:
-        return e.code, b""
+        return e.code, None
 
 
 site = "https://selenil989.github.io"
-assert ask()[0] == ask(origin="https://evil.example")[0] == ask("stop", "https://evil.example", "POST")[0] == 403
-assert json.loads(ask(origin=site)[1])["changes"] == wt.changes
-assert ask("stop", site, "POST")[0] == 200
+assert ask(site) == (200, {"done": False})
+result.update(done=True, found={"wuwa": {"astrite": 5}}, why="")
+assert ask()[0] == ask("https://evil.example")[0] == 403
+assert ask(site) == (200, result)
 th.join(5)
 assert not th.is_alive()
 print("통과")

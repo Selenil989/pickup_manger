@@ -1946,7 +1946,7 @@ body:not(.is-admin) .planner-advance-btn { display: none; }
   transition: border-color 0.15s, color 0.15s;
 }
 .ledger-open-btn:hover, .reader-btn:hover { border-color: var(--accent); color: var(--accent); }
-.reader-btn.on { border-color: var(--rec); color: var(--rec); }
+.reader-btn:disabled { opacity: 0.6; cursor: default; }
 .currency-add-row button { flex-shrink: 0; }
 .reader-msg { color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
 

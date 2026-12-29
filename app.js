@@ -2899,71 +2899,81 @@ function saveCurrencyItem(gameId, curId, val) {
   } catch (e) {}
 }
 
-// ── 자동 기록 ── PC의 읽기 프로그램(tools/currency-reader)이 게임 화면에서 읽은 재화를 가져와 손으로 고친 것과 똑같이 남긴다
+// ── 재화 읽기 ── PC의 읽기 프로그램(tools/currency-reader)이 지금 떠 있는 게임 화면에서 재화를 한 번 읽어 오면 손으로 고친 것과 똑같이 남긴다
 var READER_URL = 'http://127.0.0.1:38417/';
-var _reader = { state: 'off', timer: null, tries: 0 };   // off | wait(켜지길 기다림) | on | fail(응답 없음)
-// 이 PC에서만 쓰는 설정이라 계정 동기화 접두사(pickup_manager_)를 붙이지 않는다
-function readerWanted() { try { return localStorage.getItem('pm_reader_on') === '1'; } catch (e) { return false; } }
+var READER_WHY = {
+  nogame: '켜져 있는 게임이 없습니다. 게임을 켜고 재화가 보이는 화면에서 다시 누르세요.',
+  covered: '게임 화면이 가려져 있습니다. 게임 윗줄이 보이게 두고 다시 누르세요.',
+  empty: '게임 화면에서 재화를 찾지 못했습니다. 재화가 윗줄에 보이는 화면(뽑기 등)을 띄우고 다시 누르세요.',
+  error: '읽는 중에 문제가 생겼습니다. 다시 눌러 보세요.',
+  fail: '읽기 프로그램이 켜지지 않았습니다. 처음이라면 tools/currency-reader/install.ps1을 한 번 실행하세요.',
+  blocked: '브라우저가 이 사이트의 PC 프로그램 접속을 막고 있습니다. 주소창 왼쪽 아이콘 → 사이트 설정에서 이 기기·로컬 네트워크 접속을 허용하고 새로고침하세요.'
+};
+var _reader = { busy: false, msg: '' };
 
-function readerSetState(state) {
-  _reader.state = state;
-  var btn = document.getElementById('readerBtn'), msg = document.getElementById('readerMsg');
+function readerShow(busy, text) {
+  _reader = { busy: busy, msg: text };
+  var btn = document.getElementById('readerBtn');
   if (!btn) return;
-  btn.textContent = { off: '자동 기록 켜기', wait: '켜는 중…', on: '● 자동 기록 중 (끄기)', fail: '자동 기록 켜기' }[state];
-  btn.classList.toggle('on', state === 'on');
-  msg.textContent = state === 'on' ? '게임에서 재화가 보이는 화면을 열면 저절로 적습니다.'
-    : state === 'fail' ? 'PC의 읽기 프로그램이 꺼져 있습니다. 눌러도 안 켜지면 tools/currency-reader/install.ps1을 한 번 실행하세요.' : '';
+  btn.disabled = busy;
+  btn.textContent = busy ? '읽는 중…' : '게임 화면에서 재화 읽기';
+  document.getElementById('readerMsg').textContent = text;
 }
 
-function readerPoll() {
-  clearTimeout(_reader.timer);
-  if (!readerWanted()) return;
-  fetch(READER_URL).then(function(r) {
-    if (!r.ok) throw new Error(r.status);
-    return r.json();
-  }).then(function(d) {
-    if (!readerWanted()) return;
-    _reader.tries = 0;
-    readerSetState('on');
-    readerApply(d.changes);
-  }, function() {
-    if (readerWanted()) readerSetState(++_reader.tries < 8 && _reader.state === 'wait' ? 'wait' : 'fail');
-  }).then(function() { _reader.timer = setTimeout(readerPoll, _reader.state === 'fail' ? 15000 : 2000); });
+// 접속 실패가 브라우저의 차단 때문인지(true) 프로그램이 안 켜져서인지 구분한다. 크롬 버전에 따라 권한 이름이 다르고, 없는 브라우저도 있다
+function readerBlocked() {
+  return Promise.all(['loopback-network', 'local-network-access'].map(function(name) {
+    return Promise.resolve().then(function() { return navigator.permissions.query({ name: name }); })
+      .then(function(p) { return p.state === 'denied'; }, function() { return false; });
+  })).then(function(a) { return a.indexOf(true) !== -1; });
 }
 
-function readerToggle() {
-  var on = _reader.state === 'on' || _reader.state === 'wait';
-  try { localStorage.setItem('pm_reader_on', on ? '0' : '1'); } catch (e) {}
-  if (on) {
-    clearTimeout(_reader.timer);
-    fetch(READER_URL + 'stop', { method: 'POST' }).catch(function() {});
-    readerSetState('off');
+function readerStart() {
+  readerShow(true, '브라우저가 프로그램 열기나 이 기기 접속을 물으면 허용하세요.');
+  location.href = 'game-currency:start';   // install.ps1이 등록한 주소
+  readerAsk(Date.now() + 20000);
+}
+
+function readerAsk(until) {
+  setTimeout(function() {
+    fetch(READER_URL).then(function(r) {
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    }).then(function(d) {
+      if (d.done) readerApply(d.found, d.why); else readerAsk(until);
+    }, function() {
+      return readerBlocked().then(function(blocked) {
+        if (blocked || Date.now() > until) readerShow(false, READER_WHY[blocked ? 'blocked' : 'fail']);
+        else readerAsk(until);
+      });
+    });
+  }, 700);
+}
+
+function readerApply(found, why) {
+  // 서버 최신본을 받는 중이거나 값을 직접 고치는 중이면 조금 뒤에 — 낡은 보유량과 견주면 변화량이 틀린다
+  var el = document.activeElement;
+  if (window.syncInFlight || (document.hasFocus() && el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))) {
+    setTimeout(function() { readerApply(found, why); }, 500);
     return;
   }
-  _reader.tries = 0;
-  readerSetState('wait');
-  location.href = 'game-currency:start';   // install.ps1이 등록한 주소 — 이미 켜져 있으면 프로그램이 스스로 그만둔다
-  _reader.timer = setTimeout(readerPoll, 1500);
-}
-
-function readerApply(changes) {
-  // 서버 최신본을 받는 중이거나 값을 직접 고치는 중이면 다음 차례에 — 낡은 보유량과 견주면 변화량이 틀린다
-  var el = document.activeElement;
-  if (window.syncInFlight || (document.hasFocus() && el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))) return;
-  var config = getGameConfig(), since = {}, touched = false;
-  changes.forEach(function(c) {
-    var cfg = config[c.game], key = c.game + '/' + c.currency, data = loadCurrencyData(c.game);
-    if (!cfg || !cfg.currencies.some(function(x) { return x.id === c.currency; })) return;
-    if (!(key in since)) since[key] = (data._ts && data._ts[c.currency]) || 0;
-    var before = parseInt(data[c.currency]) || 0;
-    if (c.ts <= since[key] || c.n === before) return;   // 그 뒤에 손으로 고쳤으면 손으로 고친 값이 맞다
-    var entry = { ts: c.ts, type: 'auto', currency: c.currency, delta: c.n - before, balanceAfter: c.n, memo: '' };
-    applyMonthlyDailyToEntry(c.game, entry);
-    appendLedger(c.game, entry);
-    saveCurrencyItem(c.game, c.currency, c.n);
-    touched = true;
+  var config = getGameConfig(), lines = [];
+  Object.keys(found).forEach(function(game) {
+    var names = [];
+    ((config[game] && config[game].currencies) || []).forEach(function(cur) {
+      if (!(cur.id in found[game])) return;
+      var n = found[game][cur.id], before = parseInt(loadCurrencyData(game)[cur.id]) || 0;
+      names.push(cur.name + ' ' + n.toLocaleString());
+      if (n === before) return;
+      var entry = { ts: Date.now(), type: 'auto', currency: cur.id, delta: n - before, balanceAfter: n, memo: '' };
+      applyMonthlyDailyToEntry(game, entry);
+      appendLedger(game, entry);
+      saveCurrencyItem(game, cur.id, n);
+    });
+    if (names.length) lines.push(config[game].name + ' — ' + names.join(', '));
   });
-  if (touched) window.onRemoteSync();   // 보이는 탭 다시 그리기
+  readerShow(false, lines.length ? '적었습니다. ' + lines.join(' / ') : READER_WHY[why || 'empty']);
+  if (lines.length) window.onRemoteSync();   // 보이는 탭 다시 그리기
 }
 
 function renderCurrencyPage() {
@@ -3057,7 +3067,7 @@ function renderCurrencyPage() {
   ].join('');
 
   var readerBtn = document.getElementById('readerBtn');
-  if (readerBtn) { readerBtn.addEventListener('click', readerToggle); readerSetState(_reader.state); }
+  if (readerBtn) { readerBtn.addEventListener('click', readerStart); readerShow(_reader.busy, _reader.msg); }
 
   // 재화 추가
   page.querySelectorAll('.currency-add-btn').forEach(function(btn) {
@@ -3857,7 +3867,6 @@ function init() {
       document.getElementById("metaUpdateBtn").disabled = true;
     document.getElementById("cardSyncBtn").disabled = true;
       renderPlaceholder("게임을 선택해주세요.");
-      readerPoll();   // 전에 자동 기록을 켜 뒀으면 그사이 읽은 값을 받아 온다
 
       document.getElementById("addGameBtn").addEventListener("click", function() { openGameConfigModal(null); });
 
