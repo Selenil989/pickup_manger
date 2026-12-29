@@ -4,12 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>게임 컨트롤 센터</title>
-    <link rel="stylesheet" href="style.css?v=20261229162341">
+    <link rel="stylesheet" href="style.css?v=20261229163500">
   </head>
   <body>
     <div class="app-layout">
 
-      <!-- 상단 바: 로고 · 메뉴 탭 · 총 과금액 · 저장/불러오기/로그아웃 -->
+      <!-- 상단 바: 로고 · 메뉴 탭 · 총 과금액 · ⋯ 메뉴(백업 저장/불러오기/로그아웃) -->
       <header class="topbar">
         <div class="topbar-brand">게임 컨트롤 센터</div>
         <nav class="sidebar-nav topnav" aria-label="주요 메뉴">
@@ -19,32 +19,24 @@
         </nav>
         <div class="topbar-right">
           <div id="sidebarSpend" class="sidebar-spend"></div>
-          <button class="sidebar-footer-btn" onclick="exportPersonalSettings()">저장</button>
-          <button class="sidebar-footer-btn" onclick="importPersonalSettings()">불러오기</button>
-          <button class="sidebar-footer-btn" id="logoutBtn">로그아웃</button>
+          <details id="topMenu" class="top-menu">
+            <summary aria-label="메뉴" title="메뉴">⋯</summary>
+            <div class="top-menu-list">
+              <div id="menuSpend" class="menu-spend"></div>
+              <button class="sidebar-footer-btn" onclick="exportPersonalSettings()">백업 파일로 저장</button>
+              <button class="sidebar-footer-btn" onclick="importPersonalSettings()">백업 파일 불러오기</button>
+              <button class="sidebar-footer-btn" id="logoutBtn">로그아웃</button>
+            </div>
+          </details>
         </div>
       </header>
 
-      <!-- 게임 줄: 게임 아이콘 탭(드래그로 순서 변경) · 게임 추가 · 카드 데이터 갱신(관리자·보유 캐릭터 탭) -->
+      <!-- 게임 줄: 게임 아이콘 탭(드래그로 순서 변경) · 게임 추가 -->
       <div class="gamebar">
         <div id="gameList" class="game-list" aria-label="게임 목록">
           <!-- populated by renderGameSelect() -->
         </div>
-        <button id="addGameBtn" class="add-game-btn" title="게임 추가">+ 게임 추가</button>
-        <div id="analysisActions" class="sidebar-actions">
-          <button id="metaUpdateBtn" class="side-action-btn" disabled style="display:none">메타 업데이트</button>
-          <button id="cardSyncBtn" class="side-action-btn" disabled>카드 데이터 갱신</button>
-        </div>
-      </div>
-
-      <!-- 숨김 보유 목록(로직만 유지) -->
-      <div id="analysisSideContent" class="sidebar-side-content">
-        <section class="roster-section" style="display:none;">
-          <h2>보유 캐릭터 <span id="rosterCount" class="badge">0</span></h2>
-          <div class="roster-wrap">
-            <div id="rosterList" class="roster-list"></div>
-          </div>
-        </section>
+        <button id="addGameBtn" class="add-game-btn" title="게임 추가·관리" aria-label="게임 추가·관리">+<span class="add-game-label"> 게임 추가</span></button>
       </div>
 
       <!-- Main content area -->
@@ -117,12 +109,11 @@
       </form>
     </div>
 
-    <!-- Scripts: supabase auth first, then engine, then app -->
+    <!-- Scripts: supabase auth first, then app -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0"></script>
-    <script src="auth.js?v=20261229162341"></script>
-    <script src="evaluationEngine.js?v=20261229162341"></script>
-    <script src="data/versions.js?v=20261229162341"></script>
-    <script src="app.js?v=20261229162341"></script>
-    <script src="schedule.js?v=20261229162341"></script>
+    <script src="auth.js?v=20261229163500"></script>
+    <script src="data/versions.js?v=20261229163500"></script>
+    <script src="app.js?v=20261229163500"></script>
+    <script src="schedule.js?v=20261229163500"></script>
   </body>
 </html>

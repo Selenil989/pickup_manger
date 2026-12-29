@@ -5,11 +5,11 @@
 // app.js의 전역 함수(getGameConfig·loadPlannerData·loadLedger·toLocalYMD …)를 쓴다 — app.js 다음에 로드.
 
 var SCHED_KINDS = [
-  { id: 'version',   label: '버전',   tag: 'VERSION' },
-  { id: 'pickup',    label: '픽업',   tag: 'PICKUP' },
-  { id: 'contents',  label: '콘텐츠', tag: 'CONTENTS' },
-  { id: 'broadcast', label: '방송',   tag: 'BROADCAST' },
-  { id: 'pay',       label: '결제',   tag: 'PAY' }          // 내 결제 예정(월정액·패스) — 관리자 공식 일정 종류엔 없음
+  { id: 'version',   label: '버전' },
+  { id: 'pickup',    label: '픽업' },
+  { id: 'contents',  label: '콘텐츠' },
+  { id: 'broadcast', label: '방송' },
+  { id: 'pay',       label: '결제' }          // 내 결제 예정(월정액·패스) — 관리자 공식 일정 종류엔 없음
 ];
 var SCHED_KIND_MAP = {};
 SCHED_KINDS.forEach(function (k, i) { k.order = i; SCHED_KIND_MAP[k.id] = k; });
@@ -66,11 +66,29 @@ function schedEnsureChars(gameIds) {
   }));
 }
 
+// 후반 시작일: 전반 기간(기본 21일)을 따로 정하지 않았으면, 그 버전 중간에 시작하는 최고 등급 픽업 날짜를 쓴다.
+// 여러 명이면 21일째에 가장 가까운 날. 10일 넘게 벗어난 날은 후반 시작으로 보지 않음. 없으면 시작 + 전반 기간
+function schedMidOf(g, start, end, halfDays) {
+  var days = halfDays > 0 ? +halfDays : 21, mid = schedAdd(start, days);
+  if (days === 21 && end) {
+    var chars = _schedChars[g] || [], top = 0, perDay = {}, best = null;
+    chars.forEach(function (c) { if (c.rarity > top) top = c.rarity; if (c.releaseDate) perDay[c.releaseDate] = (perDay[c.releaseDate] || 0) + 1; });
+    chars.forEach(function (c) {
+      var d = c.releaseDate;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '') || c.rarity !== top || perDay[d] > 3) return;
+      var gap = Math.abs(schedDiff(mid, d));
+      if (d <= start || d >= end || gap > 10) return;
+      if (!best || gap < best.gap) best = { d: d, gap: gap };
+    });
+    if (best) return best.d;
+  }
+  return end && mid > end ? end : mid;
+}
+
 // ── 버전 구간: 직전·현재·다음 버전 [start, mid(후반 시작), end) ──
 function schedVersionSpans(g) {
   var pd = loadPlannerData(g);
   if (!pd.version || !pd.startDate) return [];
-  var half = (pd.firstHalfDays > 0) ? pd.firstHalfDays : 21;
   var curEnd = pd.endDate || plannerAutoEndDate(pd.startDate);
   var period = schedDiff(pd.startDate, curEnd) > 0 ? schedDiff(pd.startDate, curEnd) : 42;
   var nextEnd = pd.nextEndDate || plannerAutoEndDate(curEnd);
@@ -79,7 +97,7 @@ function schedVersionSpans(g) {
   if (prevVer) spans.push({ ver: prevVer, start: schedAdd(pd.startDate, -period), end: pd.startDate, est: true, slot: 'prev' });
   spans.push({ ver: pd.version, start: pd.startDate, end: curEnd, est: !pd.endDate, slot: 'cur' });
   if (pd.nextVersion) spans.push({ ver: pd.nextVersion, start: curEnd, end: nextEnd, est: !pd.nextEndDate, slot: 'next' });
-  spans.forEach(function (s) { s.mid = schedAdd(s.start, half); if (s.mid > s.end) s.mid = s.end; });
+  spans.forEach(function (s) { s.mid = schedMidOf(g, s.start, s.end, pd.firstHalfDays); });
   return spans;
 }
 function schedSpanOf(spans, ymd) {
@@ -226,7 +244,7 @@ function schedToast(text) {
 // ── 공통 조각 ──
 function schedChip(kind, extra) {
   var k = SCHED_KIND_MAP[kind];
-  return '<span class="sch-chip sch-chip--' + kind + (extra ? ' ' + extra : '') + '">' + k.tag + '</span>';
+  return '<span class="sch-chip sch-chip--' + kind + (extra ? ' ' + extra : '') + '">' + k.label + '</span>';
 }
 function schedLabelChip(kind) { return '<span class="sch-lchip sch-chip--' + kind + '">' + SCHED_KIND_MAP[kind].label + '</span>'; }
 // D-day: 시작 전 = 시작까지, 진행 중 = 종료까지, 끝남 = 종료
@@ -256,12 +274,7 @@ function schedSummaryHtml(evs, today) {
     if (e.end === today && e.start !== e.end) endN++;
     if (e.start <= we && e.end >= ws) weekN++;
   });
-  var ym = today.slice(0, 7), y = today.slice(0, 4), mSum = 0, ySum = 0;
-  // 과금·결제 예정도 옆 칸들처럼 게임 필터를 따름 (전체 합계는 상단 바에 있음)
-  (_schedFilter === 'all' ? Object.keys(getGameConfig()) : [_schedFilter]).forEach(function (g) {
-    loadLedger(g).forEach(function (e) { if (e.price != null) { var t = ledgerYM(e.ts); if (t === ym) mSum += e.price; if (t.slice(0, 4) === y) ySum += e.price; } });
-  });
-  var plan = 0;   // 이번 달 남은 결제 예정(월정액·패스)
+  var ym = today.slice(0, 7), plan = 0;   // 이번 달 남은 결제 예정(월정액·패스)
   evs.forEach(function (e) { if (e.kind === 'pay' && !e.paidDone && e.start.slice(0, 7) === ym) plan += e.price; });
   var favs = schedLoadFavs(), nextFav = null;
   Object.keys(favs).forEach(function (k) {
@@ -273,7 +286,7 @@ function schedSummaryHtml(evs, today) {
   return '<section class="sch-summary" aria-label="오늘·이번 주 요약">'
     + '<button class="sch-sum" data-act="today"><span class="sch-sum-l">오늘 일정</span><b class="sch-sum-v">시작 ' + startN + '건 · 마감 ' + endN + '건</b><span class="sch-sum-s">' + schedMd(today) + '(' + schedWd(today) + ')</span></button>'
     + '<button class="sch-sum" data-act="week"><span class="sch-sum-l">이번 주 진행 일정</span><b class="sch-sum-v">' + weekN + '건</b><span class="sch-sum-s">' + (_schedFilter === 'all' ? '전체 게임 기준' : schedEsc(schedGameName(_schedFilter)) + ' 기준') + '</span></button>'
-    + '<div class="sch-sum"><span class="sch-sum-l">이번 달 과금</span><b class="sch-sum-v">' + mSum.toLocaleString() + '원</b><span class="sch-sum-s">' + (plan ? '결제 예정 ' + plan.toLocaleString() + '원 · ' : '') + y + '년 ' + ySum.toLocaleString() + '원</span></div>'
+    + '<div class="sch-sum"><span class="sch-sum-l">이번 달 결제 예정</span><b class="sch-sum-v">' + plan.toLocaleString() + '원</b><span class="sch-sum-s">월정액·패스</span></div>'
     + '<div class="sch-sum"><span class="sch-sum-l">다음 관심 픽업</span><b class="sch-sum-v">' + favTxt + '</b><span class="sch-sum-s">' + favSub + '</span></div>'
     + '</section>';
 }
@@ -532,6 +545,7 @@ function renderCalendarTab() {
     page.innerHTML = '<div class="sch-wrap">' + schedSummaryHtml(schedAllEvents(), today) + head + '<div id="ledgerBody" class="sch-ledger"></div></div>';
     schedBind(page, []);
     renderLedgerPage();
+    if (CARD_GRID_CONFIG[lg] && !_schedChars[lg]) schedEnsureChars([lg]).then(function () { if (_schedView === 'ledger' && _ledgerGame === lg) renderLedgerPage(); });   // 후반 시작일 반영
     return;
   }
 
@@ -541,10 +555,8 @@ function renderCalendarTab() {
     var evs = schedAllEvents();
     schedMigrateFavs(evs);
     var y = +_schedMonth.slice(0, 4), m = +_schedMonth.slice(5, 7);
-    var filterSel = '<label class="sch-filter"><span>게임</span><select id="schGame" aria-label="게임 필터">'
-      + '<option value="all"' + (_schedFilter === 'all' ? ' selected' : '') + '>전체</option>'
-      + games.map(function (g) { return '<option value="' + g + '"' + (_schedFilter === g ? ' selected' : '') + '>' + schedEsc(schedGameName(g)) + '</option>'; }).join('')
-      + '</select></label>';
+    // 게임 고르기는 위쪽 게임 줄이 맡는다. 한 게임만 볼 때는 전체로 돌아가는 버튼을 보여줌
+    var filterSel = _schedFilter === 'all' ? '' : '<button class="sch-nav sch-filter-off" id="schAll">' + schedEsc(schedGameName(_schedFilter)) + '만 보는 중 · 전체 보기</button>';
     var calHead = '<div class="sch-cal-head"><h2>' + y + '년 ' + m + '월</h2><div class="sch-cal-ctl">' + filterSel
       + '<button class="sch-nav" data-nav="today">오늘</button>'
       + '<button class="sch-nav sch-nav--ic" data-nav="-1" aria-label="이전 달">‹</button>'
@@ -581,8 +593,8 @@ function schedBind(page, evs) {
   page.querySelectorAll('[data-nav]').forEach(function (b) {
     b.onclick = function () { var v = this.dataset.nav; if (v === 'today') schedGoToday(); else schedGoMonth(+v); };
   });
-  var gs = page.querySelector('#schGame');
-  if (gs) gs.onchange = function () { _schedFilter = this.value; schedSyncGameBar(); renderCalendarTab(); };
+  var gs = page.querySelector('#schAll');
+  if (gs) gs.onclick = function () { _schedFilter = 'all'; schedSyncGameBar(); renderCalendarTab(); };
   page.querySelectorAll('.sch-cell').forEach(function (c) {
     c.onclick = function () { _schedSel = this.dataset.ymd; renderCalendarTab(); };
   });
