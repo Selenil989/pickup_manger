@@ -1633,11 +1633,12 @@ function paintKpis(row, gacha, sim) {
 
 // 지금 진행 중이거나 3주 안에 시작하는 픽업 캐릭터 (일정 캘린더와 같은 데이터)
 function renderPicks(gameId) {
-  var today = schedToday();
-  return schedEventsForGame(gameId).filter(function(e) {
-    return e.kind === 'pickup' && e.image && e.end >= today && schedDiff(today, e.start) <= 21;
-  }).sort(schedSort).slice(0, 4).map(function(e) {
-    return '<div class="pick" title="' + escAttr(e.title + ' ' + schedRange(e)) + '"><img src="assets/images/' + e.game + '/' + escAttr(e.image) + '" alt="">'
+  var today = schedToday(), verStart = loadPlannerData(gameId).startDate || today;
+  function done(e) { return e.end < today; }
+  return schedEventsForGame(gameId).filter(function(e) {   // 진행 중·3주 안에 시작 + 이번 버전에 시작한 픽업은 끝났어도 '종료'로
+    return e.kind === 'pickup' && e.image && (done(e) ? e.start >= verStart : schedDiff(today, e.start) <= 21);
+  }).sort(function(a, b) { return done(a) - done(b) || schedSort(a, b); }).slice(0, 4).map(function(e) {
+    return '<div class="pick' + (done(e) ? ' pick--done' : '') + '" title="' + escAttr(e.title + ' ' + schedRange(e)) + '"><img src="assets/images/' + e.game + '/' + escAttr(e.image) + '" alt="">'
       + '<div>' + escAttr(e.title) + '<small>' + schedDday(e, today).txt + (e.start > today ? ' 시작' : '') + '</small></div></div>';
   }).join('');
 }
