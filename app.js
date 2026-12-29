@@ -3420,22 +3420,24 @@ function openColorPicker(parent, title, start, onPick) {
     '  <div class="cp-body">',
     '    <div class="cp-area" tabindex="0" aria-label="채도와 밝기 (방향키로 조절)"><span class="cp-dot"></span></div>',
     '    <input type="range" class="cp-hue" min="0" max="359" aria-label="색상">',
-    '    <div class="cp-row"><span class="cp-now"></span><input type="text" class="cp-hex" maxlength="7" spellcheck="false" autocomplete="off" placeholder="#ff5c39" aria-label="색 코드"></div>',
+    '    <div class="cp-row"><span class="cp-now"></span><label class="cp-field">HEX<input type="text" class="cp-in cp-hex" maxlength="7" spellcheck="false" autocomplete="off" placeholder="#ff5c39"></label></div>',
+    '    <div class="cp-row">' + ['R', 'G', 'B'].map(function(n) { return '<label class="cp-field">' + n + '<input type="text" class="cp-in cp-rgb" inputmode="numeric" maxlength="3" autocomplete="off"></label>'; }).join('') + '</div>',
     '    <div class="cp-row"><button class="detail-btn-cancel">취소</button><button class="detail-btn-save">저장</button></div>',
     '  </div>',
     '</div>'
   ].join('');
   parent.appendChild(pop);
   var q = function(sel) { return pop.querySelector(sel); };
-  var area = q('.cp-area'), hue = q('.cp-hue'), code = q('.cp-hex'), saveBtn = q('.detail-btn-save');
-  function paint(typing) {   // typing: 코드 칸에 쓰는 중이면 그 칸은 안 건드림
+  var area = q('.cp-area'), hue = q('.cp-hue'), code = q('.cp-hex'), rgb = pop.querySelectorAll('.cp-rgb'), saveBtn = q('.detail-btn-save');
+  function paint(typing) {   // typing: 지금 쓰고 있는 칸('hex' | 'rgb')은 안 건드림
     area.style.backgroundColor = hsvToHex(hsv[0], 1, 1);
     q('.cp-dot').style.left = hsv[1] * 100 + '%';
     q('.cp-dot').style.top = (1 - hsv[2]) * 100 + '%';
     hue.value = Math.round(hsv[0]);
     q('.cp-now').style.background = hex;
-    if (!typing) code.value = hex;
-    code.classList.remove('cp-hex--bad');
+    if (typing !== 'hex') code.value = hex;
+    if (typing !== 'rgb') rgb.forEach(function(el, i) { el.value = parseInt(hex.substr(1 + i * 2, 2), 16); });
+    pop.querySelectorAll('.cp-in--bad').forEach(function(el) { el.classList.remove('cp-in--bad'); });
     saveBtn.disabled = false;
   }
   function moved() { hex = hsvToHex(hsv[0], hsv[1], hsv[2]); paint(); onPick(hex, false); }
@@ -3457,12 +3459,22 @@ function openColorPicker(parent, title, start, onPick) {
     moved();
   };
   hue.oninput = function() { hsv[0] = +hue.value; moved(); };
+  function typed(h, which) { hex = h; hsv = hexToHsv(h); paint(which); onPick(hex, false); }
+  function bad(el) { el.classList.add('cp-in--bad'); saveBtn.disabled = true; }   // 덜 쓰거나 잘못된 값으로는 저장 못 함
   code.oninput = function() {
     var h = parseHex(code.value);
-    if (!h) { code.classList.add('cp-hex--bad'); saveBtn.disabled = true; return; }   // 덜 쓴 코드로는 저장 못 함
-    hex = h; hsv = hexToHsv(h); paint(true); onPick(hex, false);
+    if (h) typed(h, 'hex'); else bad(code);
   };
-  code.onkeydown = function(e) { if (e.key === 'Enter' && !saveBtn.disabled) saveBtn.click(); };
+  rgb.forEach(function(el) {
+    el.oninput = function() {
+      var wrong = Array.prototype.filter.call(rgb, function(x) { return !/^\d{1,3}$/.test(x.value.trim()) || +x.value > 255; });
+      if (wrong.length) wrong.forEach(bad);
+      else typed('#' + Array.prototype.map.call(rgb, function(x) { return ('0' + (+x.value).toString(16)).slice(-2); }).join(''), 'rgb');
+    };
+  });
+  pop.querySelectorAll('.cp-in').forEach(function(el) {
+    el.onkeydown = function(e) { if (e.key === 'Enter' && !saveBtn.disabled) saveBtn.click(); };
+  });
   pop.onkeydown = function(e) { if (e.key === 'Escape') close(); };
   // 창 밖을 눌러 닫기 — 팔레트를 끌다가 밖에서 손을 뗀 경우는 닫지 않음
   var downOutside = false;
