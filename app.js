@@ -2899,6 +2899,73 @@ function saveCurrencyItem(gameId, curId, val) {
   } catch (e) {}
 }
 
+// ── 자동 기록 ── PC의 읽기 프로그램(tools/currency-reader)이 게임 화면에서 읽은 재화를 가져와 손으로 고친 것과 똑같이 남긴다
+var READER_URL = 'http://127.0.0.1:38417/';
+var _reader = { state: 'off', timer: null, tries: 0 };   // off | wait(켜지길 기다림) | on | fail(응답 없음)
+// 이 PC에서만 쓰는 설정이라 계정 동기화 접두사(pickup_manager_)를 붙이지 않는다
+function readerWanted() { try { return localStorage.getItem('pm_reader_on') === '1'; } catch (e) { return false; } }
+
+function readerSetState(state) {
+  _reader.state = state;
+  var btn = document.getElementById('readerBtn'), msg = document.getElementById('readerMsg');
+  if (!btn) return;
+  btn.textContent = { off: '자동 기록 켜기', wait: '켜는 중…', on: '● 자동 기록 중 (끄기)', fail: '자동 기록 켜기' }[state];
+  btn.classList.toggle('on', state === 'on');
+  msg.textContent = state === 'on' ? '게임에서 재화가 보이는 화면을 열면 저절로 적습니다.'
+    : state === 'fail' ? 'PC의 읽기 프로그램이 꺼져 있습니다. 눌러도 안 켜지면 tools/currency-reader/install.ps1을 한 번 실행하세요.' : '';
+}
+
+function readerPoll() {
+  clearTimeout(_reader.timer);
+  if (!readerWanted()) return;
+  fetch(READER_URL).then(function(r) {
+    if (!r.ok) throw new Error(r.status);
+    return r.json();
+  }).then(function(d) {
+    if (!readerWanted()) return;
+    _reader.tries = 0;
+    readerSetState('on');
+    readerApply(d.changes);
+  }, function() {
+    if (readerWanted()) readerSetState(++_reader.tries < 8 && _reader.state === 'wait' ? 'wait' : 'fail');
+  }).then(function() { _reader.timer = setTimeout(readerPoll, _reader.state === 'fail' ? 15000 : 2000); });
+}
+
+function readerToggle() {
+  var on = _reader.state === 'on' || _reader.state === 'wait';
+  try { localStorage.setItem('pm_reader_on', on ? '0' : '1'); } catch (e) {}
+  if (on) {
+    clearTimeout(_reader.timer);
+    fetch(READER_URL + 'stop', { method: 'POST' }).catch(function() {});
+    readerSetState('off');
+    return;
+  }
+  _reader.tries = 0;
+  readerSetState('wait');
+  location.href = 'game-currency:start';   // install.ps1이 등록한 주소 — 이미 켜져 있으면 프로그램이 스스로 그만둔다
+  _reader.timer = setTimeout(readerPoll, 1500);
+}
+
+function readerApply(changes) {
+  // 서버 최신본을 받는 중이거나 값을 직접 고치는 중이면 다음 차례에 — 낡은 보유량과 견주면 변화량이 틀린다
+  var el = document.activeElement;
+  if (window.syncInFlight || (document.hasFocus() && el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))) return;
+  var config = getGameConfig(), since = {}, touched = false;
+  changes.forEach(function(c) {
+    var cfg = config[c.game], key = c.game + '/' + c.currency, data = loadCurrencyData(c.game);
+    if (!cfg || !cfg.currencies.some(function(x) { return x.id === c.currency; })) return;
+    if (!(key in since)) since[key] = (data._ts && data._ts[c.currency]) || 0;
+    var before = parseInt(data[c.currency]) || 0;
+    if (c.ts <= since[key] || c.n === before) return;   // 그 뒤에 손으로 고쳤으면 손으로 고친 값이 맞다
+    var entry = { ts: c.ts, type: 'auto', currency: c.currency, delta: c.n - before, balanceAfter: c.n, memo: '' };
+    applyMonthlyDailyToEntry(c.game, entry);
+    appendLedger(c.game, entry);
+    saveCurrencyItem(c.game, c.currency, c.n);
+    touched = true;
+  });
+  if (touched) window.onRemoteSync();   // 보이는 탭 다시 그리기
+}
+
 function renderCurrencyPage() {
   var page = document.getElementById("currencyPage");
   if (!page) return;
@@ -2978,6 +3045,7 @@ function renderCurrencyPage() {
     '<div class="currency-add-row">',
     '  <button class="currency-add-btn" data-game="' + activeGame + '">+ 재화 추가</button>',
     '  <button class="ledger-open-btn" data-game="' + activeGame + '">📋 내역</button>',
+    /Windows/.test(navigator.userAgent) ? '  <button class="reader-btn" id="readerBtn"></button><span class="reader-msg" id="readerMsg" role="status"></span>' : '',
     '</div>',
     '<div class="currency-total">',
     '  <span>지금 보유</span>',
@@ -2987,6 +3055,9 @@ function renderCurrencyPage() {
     '</div>',
     renderPlannerSection(activeGame)
   ].join('');
+
+  var readerBtn = document.getElementById('readerBtn');
+  if (readerBtn) { readerBtn.addEventListener('click', readerToggle); readerSetState(_reader.state); }
 
   // 재화 추가
   page.querySelectorAll('.currency-add-btn').forEach(function(btn) {
@@ -3786,6 +3857,7 @@ function init() {
       document.getElementById("metaUpdateBtn").disabled = true;
     document.getElementById("cardSyncBtn").disabled = true;
       renderPlaceholder("게임을 선택해주세요.");
+      readerPoll();   // 전에 자동 기록을 켜 뒀으면 그사이 읽은 값을 받아 온다
 
       document.getElementById("addGameBtn").addEventListener("click", function() { openGameConfigModal(null); });
 

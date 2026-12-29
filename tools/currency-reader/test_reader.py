@@ -1,0 +1,79 @@
+"""python test_reader.py — 사이트 아이콘과 만든 숫자로 찾기·읽기·거르기·연결을 확인한다."""
+import json, random, sys, threading, time, urllib.error, urllib.request
+
+from PIL import Image, ImageDraw, ImageFont
+
+import reader
+
+rnd = random.Random(7)
+ocr = reader.Ocr()
+icons = {g: reader.load_icons(g) for g in reader.GAMES}
+bgs = [Image.open(p).convert("RGB") for p in sys.argv[1:]]  # 진짜 게임 화면을 배경으로 줄 수도 있다
+
+
+def screen(game, want, fmt, font, dark, height, bg=None):
+    im = (bg.crop((bg.width - 2064, 0, bg.width, 201)) if bg else Image.new("RGB", (2064, 201), (30, 33, 40) if dark else (226, 229, 232)))
+    d, x = ImageDraw.Draw(im), 500
+    size = rnd.choice([44, 50, 58, 66])
+    for cur, n in want.items():
+        t = icons[game][cur]
+        t = t.resize((round(t.width * size / t.height), size), Image.LANCZOS)
+        if bg:  # 게임도 숫자 뒤에 반투명한 어두운 칸을 깐다
+            box = (x - 10, 52, x + 420, 68 + size)
+            im.paste(Image.blend(im.crop(box), Image.new("RGB", (430, 16 + size)), 0.6), box)
+        im.paste(t, (x, 60), t)
+        f = ImageFont.truetype(font, round(size * 0.62))
+        s = fmt.format(n)
+        d.text((x + t.width + 14, 60 + size / 2), s, font=f, fill="white" if dark else (25, 25, 28), anchor="lm")
+        end = x + t.width + 14 + d.textlength(s, font=f)
+        d.text((end + 26, 60 + size / 2), "+", font=f, fill="white" if dark else (25, 25, 28), anchor="lm")
+        x = int(end + 100)
+    k = height / 1440
+    return im.resize((round(2064 * k), round(201 * k)), Image.LANCZOS)
+
+
+total = 0
+missed, wrong = [], []
+for height in (1440, 1080):
+    for font in ("malgunbd.ttf", "arialbd.ttf", "bahnschrift.ttf"):
+        for game in reader.GAMES:
+            for fmt in ("{}", "{:,}"):
+                for bg in bgs or [None]:
+                    curs = rnd.sample(list(icons[game]), 2)
+                    want = {c: rnd.choice([0, 7, rnd.randrange(10, 100), rnd.randrange(1000, 99999), rnd.randrange(100000, 999999)]) for c in curs}
+                    dark = bool(bg) or rnd.random() < 0.6
+                    got, _ = reader.read(screen(game, want, fmt, font, dark, height, bg), height, icons[game], ocr)
+                    total += len(want)
+                    missed += [(font, height, dark, fmt.format(n)) for c, n in want.items() if c not in got]
+                    wrong += [(game, font, height, dark, want, got) for c, n in got.items() if want.get(c) != n]
+print(f"{total}개 중 못 읽음 {len(missed)}, 틀림 {len(wrong)}", missed, wrong)
+assert not wrong and len(missed) <= total * 0.1
+
+# 연달아 두 번 같은 값만, 바뀔 때만 적는다
+wt = reader.Watcher()
+for n in (100, 100, 100, 130, 160, 160):
+    wt.see("wuwa", {"astrite": n})
+assert [c["n"] for c in wt.changes] == [100, 160] and wt.changes[0]["ts"] < wt.changes[1]["ts"]
+
+# 내 사이트에서 온 요청만 받고, 끄기가 된다
+srv = reader.make_server(wt, 0)
+th = threading.Thread(target=srv.serve_forever)
+th.start()
+url = f"http://127.0.0.1:{srv.server_port}/"
+
+
+def ask(path="", origin=None, method="GET"):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url + path, headers={"Origin": origin} if origin else {}, method=method), timeout=5) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, b""
+
+
+site = "https://selenil989.github.io"
+assert ask()[0] == ask(origin="https://evil.example")[0] == ask("stop", "https://evil.example", "POST")[0] == 403
+assert json.loads(ask(origin=site)[1])["changes"] == wt.changes
+assert ask("stop", site, "POST")[0] == 200
+th.join(5)
+assert not th.is_alive()
+print("통과")

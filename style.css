@@ -1935,7 +1935,7 @@ body:not(.is-admin) .planner-advance-btn { display: none; }
 }
 
 /* ── 거래 내역(영수증) ── */
-.ledger-open-btn {
+.ledger-open-btn, .reader-btn {
   padding: 7px 12px;
   border-radius: 6px;
   border: 1px solid var(--border);
@@ -1945,7 +1945,10 @@ body:not(.is-admin) .planner-advance-btn { display: none; }
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s;
 }
-.ledger-open-btn:hover { border-color: var(--accent); color: var(--accent); }
+.ledger-open-btn:hover, .reader-btn:hover { border-color: var(--accent); color: var(--accent); }
+.reader-btn.on { border-color: var(--rec); color: var(--rec); }
+.currency-add-row button { flex-shrink: 0; }
+.reader-msg { color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
 
 .ledger-panel { width: 460px; max-width: 92vw; }
 .ledger-monthnav {
