@@ -2959,20 +2959,23 @@ function readerApply(found, why) {
   }
   var config = getGameConfig(), lines = [];
   Object.keys(found).forEach(function(game) {
-    var names = [];
-    ((config[game] && config[game].currencies) || []).forEach(function(cur) {
-      if (!(cur.id in found[game])) return;
-      var n = found[game][cur.id], before = parseInt(loadCurrencyData(game)[cur.id]) || 0;
-      names.push(cur.name + ' ' + n.toLocaleString());
-      if (n === before) return;
-      var entry = { ts: Date.now(), type: 'auto', currency: cur.id, delta: n - before, balanceAfter: n, memo: '' };
-      applyMonthlyDailyToEntry(game, entry);
-      appendLedger(game, entry);
-      saveCurrencyItem(game, cur.id, n);
-    });
-    if (names.length) lines.push(config[game].name + ' — ' + names.join(', '));
+    var list = (config[game] && config[game].currencies) || [];
+    lines.push((config[game] || CURRENCY_CONFIG[game]).name + ' — ' + Object.keys(found[game]).map(function(icon) {
+      // id가 아니라 아이콘 파일로 맞춘다 — 지웠다 다시 추가한 재화는 id가 cur_… 로 바뀌어 있다
+      function same(c) { return (c.icon || '').split('/').pop().replace(/\.[^.]+$/, '') === icon; }
+      var cur = list.filter(same)[0], n = found[game][icon];
+      if (!cur) return CURRENCY_CONFIG[game].currencies.filter(same)[0].name + ' ' + n.toLocaleString() + '(재화 목록에 없어 못 적음)';
+      var before = parseInt(loadCurrencyData(game)[cur.id]) || 0;
+      if (n !== before) {
+        var entry = { ts: Date.now(), type: 'auto', currency: cur.id, delta: n - before, balanceAfter: n, memo: '' };
+        applyMonthlyDailyToEntry(game, entry);
+        appendLedger(game, entry);
+        saveCurrencyItem(game, cur.id, n);
+      }
+      return cur.name + ' ' + n.toLocaleString();
+    }).join(', '));
   });
-  readerShow(false, lines.length ? '적었습니다. ' + lines.join(' / ') : READER_WHY[why || 'empty']);
+  readerShow(false, lines.length ? '읽었습니다. ' + lines.join(' / ') : READER_WHY[why || 'empty']);
   if (lines.length) window.onRemoteSync();   // 보이는 탭 다시 그리기
 }
 

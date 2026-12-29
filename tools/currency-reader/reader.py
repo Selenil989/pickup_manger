@@ -17,11 +17,11 @@ ICONS = HERE.parent.parent / "assets" / "icons"
 DATA = Path(os.environ["LOCALAPPDATA"]) / "PickupManager"
 PORT = 38417
 SITES = {"https://selenil989.github.io", "http://localhost:8080", "http://127.0.0.1:8080"}
-# 게임: (창 제목, {app.js CURRENCY_CONFIG의 재화 id: 아이콘 파일})
+# 게임: (창 제목, 재화 아이콘 파일). 재화는 아이콘 파일 이름으로 부른다 — 사이트의 재화 id는 지웠다 다시 추가하면 바뀐다
 GAMES = {
-    "wuwa": (r"명조|Wuthering", {"moonlight": "ww1", "astrite": "ww2", "limitedTide": "ww3", "tideRipple": "ww4"}),
-    "zzz": (r"젠레스|Zenless", {"monochrome": "zz1", "polychrome": "zz2", "limitedTicket": "zz3"}),
-    "endfield": (r"엔드필드|Endfield", {"derivedOriginium": "ef0", "crystal": "ef1", "limitedPermit": "ef2", "armoryToken": "ef3"}),
+    "wuwa": (r"명조|Wuthering", ("ww1", "ww2", "ww3", "ww4")),
+    "zzz": (r"젠레스|Zenless", ("zz1", "zz2", "zz3")),
+    "endfield": (r"엔드필드|Endfield", ("ef0", "ef1", "ef2", "ef3")),
 }
 STRIP = 0.14                 # 재화는 화면 맨 윗줄에 나온다
 SIZES = tuple(range(16, 42, 2))  # 아이콘 높이 후보(세로 720으로 줄인 화면 기준)
@@ -98,9 +98,9 @@ def grab(x0, y0, x1, y1):
 
 def load_icons(game):
     out = {}
-    for cur, name in GAMES[game][1].items():
+    for name in GAMES[game][1]:
         im = Image.open(ICONS / game / f"{name}.webp").convert("RGBA")
-        out[cur] = im.crop(im.getchannel("A").point(lambda a: 255 * (a > 40)).getbbox())
+        out[name] = im.crop(im.getchannel("A").point(lambda a: 255 * (a > 40)).getbbox())
     return out
 
 
