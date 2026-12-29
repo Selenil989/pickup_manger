@@ -3275,16 +3275,30 @@ button.sch-sum:hover { border-color: var(--border-strong); }
 }
 @media (max-width: 560px) { .planner-half-sched { flex-direction: column; gap: 2px; } }   /* 폰: 전반·후반 날짜가 겹치지 않게 두 줄로 */
 @media (max-width: 560px) { .sch-today { display: none; } .planner-sum-range { white-space: nowrap; font-size: var(--fs-2xs); letter-spacing: -0.05em; } }   /* 폰: 오늘은 칸 색으로 표시, 버전 기간은 한 줄로 */
-.gcm-color { flex-shrink: 0; width: 34px; height: 30px; padding: 2px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); cursor: pointer; }
+.gcm-color { flex-shrink: 0; width: 44px; border: 1px solid var(--border-strong); border-radius: 8px; cursor: pointer; }
 .gcm-row { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .gcm-row-text { flex: 1; min-width: 0; }
 .gcm-colors { flex: 1 0 100%; display: flex; align-items: center; gap: 6px; padding-left: 40px; }
 .gcm-colors button { height: 30px; padding: 0 8px; font-size: var(--fs-xs); }
-.gcm-hex { width: 82px; height: 30px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); color: var(--text); font-size: var(--fs-xs); }
-.gcm-hex:focus { outline: none; border-color: var(--accent); }
-.gcm-hex--bad, .gcm-hex--bad:focus { border-color: var(--must); }
 @media (max-width: 560px) { .gcm-row-text { flex: 1 1 calc(100% - 40px); } .gcm-colors { padding-left: 0; order: 1; } }   /* 폰: 이름 / 버튼 / 색 순서로 줄을 나눔 */
 .topbar-brand, .kpi--main > b { background: var(--accent-fill); -webkit-background-clip: text; background-clip: text; color: transparent; width: fit-content; }
-.gcm-color-add { position: relative; flex-shrink: 0; padding: 0 10px; font-size: var(--fs-xs); height: 30px; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--border-strong); border-radius: 8px; color: var(--muted); cursor: pointer; }
-.gcm-color-add .gcm-color { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
-.gcm-color-add:hover, .gcm-color-add:focus-within { border-color: var(--accent); color: var(--accent); }
+.gcm-color-add { border: 1px dashed var(--border-strong); border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.gcm-color-add:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ── 팔레트 창 (openColorPicker) ── */
+.cp-overlay { background: rgba(0, 0, 0, 0.45); }
+.cp { width: 320px; border-color: var(--border-strong); }
+.cp-body { padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 14px; }
+.cp-area { position: relative; height: 200px; border-radius: 8px; cursor: crosshair; touch-action: none; background-image: linear-gradient(transparent, #000), linear-gradient(90deg, #fff, transparent); }
+.cp-dot { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); pointer-events: none; }
+.cp-hue { -webkit-appearance: none; appearance: none; width: 100%; height: 16px; border-radius: 8px; cursor: pointer; background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.cp-hue::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border: 3px solid #fff; border-radius: 50%; background: transparent; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
+.cp-hue::-moz-range-thumb { width: 16px; height: 16px; border: 3px solid #fff; border-radius: 50%; background: transparent; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
+.cp-area:focus-visible, .cp-hue:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cp-row { display: flex; gap: 8px; }
+.cp-row button { flex: 1; min-height: 40px; }
+.cp-row button:disabled { opacity: 0.4; cursor: default; }
+.cp-now { width: 44px; border: 1px solid var(--border-strong); border-radius: 8px; }
+.cp-hex { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); color: var(--text); font-size: var(--fs-lg); }
+.cp-hex:focus { outline: none; border-color: var(--accent); }
+.cp-hex--bad, .cp-hex--bad:focus { border-color: var(--must); }

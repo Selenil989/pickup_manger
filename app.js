@@ -3395,6 +3395,85 @@ function deleteCurrency(gameId, curId) {
   } catch (e) {}
 }
 
+function hsvToHex(h, s, v) {
+  return '#' + [5, 3, 1].map(function(n) {
+    var k = (n + h / 60) % 6;
+    return ('0' + Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16)).slice(-2);
+  }).join('');
+}
+function hexToHsv(hex) {
+  var r = parseInt(hex.substr(1, 2), 16) / 255, g = parseInt(hex.substr(3, 2), 16) / 255, b = parseInt(hex.substr(5, 2), 16) / 255;
+  var v = Math.max(r, g, b), d = v - Math.min(r, g, b);
+  var h = !d ? 0 : v === r ? ((g - b) / d + 6) % 6 : v === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, v ? d / v : 0, v];
+}
+
+// 팔레트 창 — 브라우저 기본 팔레트엔 색 코드 칸을 따로 넣을 수 없어 직접 그림.
+// onPick(hex, done): 고르는 동안 done=false, 저장하면 true. 취소하면 화면 색만 저장된 값으로 되돌림
+function openColorPicker(parent, title, start, onPick) {
+  var hsv = hexToHsv(start), hex = start;
+  var pop = document.createElement('div');
+  pop.className = 'char-detail-overlay cp-overlay';
+  pop.innerHTML = [
+    '<div class="char-detail-panel cp" role="dialog" aria-label="' + escAttr(title) + '">',
+    '  <div class="detail-header"><div class="detail-header-name">' + escAttr(title) + '</div></div>',
+    '  <div class="cp-body">',
+    '    <div class="cp-area" tabindex="0" aria-label="채도와 밝기 (방향키로 조절)"><span class="cp-dot"></span></div>',
+    '    <input type="range" class="cp-hue" min="0" max="359" aria-label="색상">',
+    '    <div class="cp-row"><span class="cp-now"></span><input type="text" class="cp-hex" maxlength="7" spellcheck="false" autocomplete="off" placeholder="#ff5c39" aria-label="색 코드"></div>',
+    '    <div class="cp-row"><button class="detail-btn-cancel">취소</button><button class="detail-btn-save">저장</button></div>',
+    '  </div>',
+    '</div>'
+  ].join('');
+  parent.appendChild(pop);
+  var q = function(sel) { return pop.querySelector(sel); };
+  var area = q('.cp-area'), hue = q('.cp-hue'), code = q('.cp-hex'), saveBtn = q('.detail-btn-save');
+  function paint(typing) {   // typing: 코드 칸에 쓰는 중이면 그 칸은 안 건드림
+    area.style.backgroundColor = hsvToHex(hsv[0], 1, 1);
+    q('.cp-dot').style.left = hsv[1] * 100 + '%';
+    q('.cp-dot').style.top = (1 - hsv[2]) * 100 + '%';
+    hue.value = Math.round(hsv[0]);
+    q('.cp-now').style.background = hex;
+    if (!typing) code.value = hex;
+    code.classList.remove('cp-hex--bad');
+    saveBtn.disabled = false;
+  }
+  function moved() { hex = hsvToHex(hsv[0], hsv[1], hsv[2]); paint(); onPick(hex, false); }
+  function clamp(n) { return Math.max(0, Math.min(1, n)); }
+  function drag(e) {
+    var r = area.getBoundingClientRect();
+    hsv[1] = clamp((e.clientX - r.left) / r.width);
+    hsv[2] = 1 - clamp((e.clientY - r.top) / r.height);
+    moved();
+  }
+  function close() { pop.remove(); setThemeGame(_themeGame); }
+  area.onpointerdown = function(e) { area.setPointerCapture(e.pointerId); area.onpointermove = drag; drag(e); };
+  area.onpointerup = area.onpointercancel = function() { area.onpointermove = null; };
+  area.onkeydown = function(e) {
+    var d = { ArrowLeft: [-0.02, 0], ArrowRight: [0.02, 0], ArrowUp: [0, 0.02], ArrowDown: [0, -0.02] }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    hsv[1] = clamp(hsv[1] + d[0]); hsv[2] = clamp(hsv[2] + d[1]);
+    moved();
+  };
+  hue.oninput = function() { hsv[0] = +hue.value; moved(); };
+  code.oninput = function() {
+    var h = parseHex(code.value);
+    if (!h) { code.classList.add('cp-hex--bad'); saveBtn.disabled = true; return; }   // 덜 쓴 코드로는 저장 못 함
+    hex = h; hsv = hexToHsv(h); paint(true); onPick(hex, false);
+  };
+  code.onkeydown = function(e) { if (e.key === 'Enter' && !saveBtn.disabled) saveBtn.click(); };
+  pop.onkeydown = function(e) { if (e.key === 'Escape') close(); };
+  // 창 밖을 눌러 닫기 — 팔레트를 끌다가 밖에서 손을 뗀 경우는 닫지 않음
+  var downOutside = false;
+  pop.onpointerdown = function(e) { downOutside = e.target === pop; };
+  pop.onclick = function(e) { if (e.target === pop && downOutside) close(); };
+  q('.detail-btn-cancel').onclick = close;
+  saveBtn.onclick = function() { onPick(hex, true); close(); };
+  paint();
+  if (window.matchMedia('(pointer: fine)').matches) { code.focus({ preventScroll: true }); code.select(); }   // 폰은 키보드가 팔레트를 가리지 않게
+}
+
 function openGameConfigModal() {
   var modal = document.getElementById('gameConfigModal');
 
@@ -3409,13 +3488,12 @@ function openGameConfigModal() {
       return '<span style="width:' + d + 'px;height:' + d + 'px;border-radius:6px;background:' + meta.iconBg + ';color:' + meta.iconColor + ';font-size: var(--fs-2xs);font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0;' + op + '">' + meta.iconText + '</span>';
     };
 
-    var colorHtml = function(gid) {   // 색 줄: [팔레트][코드] [팔레트][코드]✕ ↺
+    var colorHtml = function(gid) {   // 색 줄: [색] [그라데이션 색]✕ ↺ — 누르면 팔레트 창(openColorPicker)
       var c = gameColors(gid);
-      var pick = function(slot, title) { return '<input type="color" class="gcm-color" data-slot="' + slot + '" value="' + (c[slot] || c[0]) + '" title="' + title + '" aria-label="' + title + '">'; };
-      var hex  = function(slot, title) { return '<input type="text" class="gcm-hex" data-slot="' + slot + '" value="' + c[slot] + '" maxlength="7" spellcheck="false" autocomplete="off" title="색 코드 (예: #ff5c39)" aria-label="' + title + ' 코드">'; };
-      return pick(0, '게임 색') + hex(0, '게임 색')
-        + (c[1] ? pick(1, '그라데이션 색') + hex(1, '그라데이션 색') + '<button class="detail-btn-cancel gcm-color-single" title="그라데이션 빼기" aria-label="그라데이션 빼기">✕</button>'
-                : '<label class="gcm-color-add">+ 그라데이션' + pick(1, '그라데이션 색 추가') + '</label>')
+      var pick = function(slot, title) { return '<button class="gcm-color" data-slot="' + slot + '" style="background:' + c[slot] + '" title="' + title + '" aria-label="' + title + ' ' + c[slot] + '"></button>'; };
+      return pick(0, '게임 색')
+        + (c[1] ? pick(1, '그라데이션 색') + '<button class="detail-btn-cancel gcm-color-single" title="그라데이션 빼기" aria-label="그라데이션 빼기">✕</button>'
+                : '<button class="gcm-color-add" data-slot="1">+ 그라데이션</button>')
         + '<button class="detail-btn-cancel gcm-color-reset" title="기본색으로" aria-label="기본색으로">↺</button>';
     };
 
@@ -3485,27 +3563,18 @@ function openGameConfigModal() {
 
     modal.querySelectorAll('.gcm-colors').forEach(function(box) {
       var gid = box.dataset.game;
-      var merged = function(el, hex) { var c = gameColors(gid); c[el.dataset.slot] = hex; return c; };   // 이 칸의 색 + 나머지 칸의 저장된 색
-      box.oninput = function(e) {   // 고르는 동안 미리 보기
-        var hex = parseHex(e.target.value);
-        if (e.target.classList.contains('gcm-hex')) e.target.classList.toggle('gcm-hex--bad', !hex);
-        if (hex && gid === _themeGame) paintAccent.apply(null, merged(e.target, hex));
-      };
-      box.onchange = function(e) {
-        var hex = parseHex(e.target.value);
-        if (!hex) { setThemeGame(_themeGame); return; }   // 잘못된 코드는 저장하지 않고 빨간 테두리로 남김
-        var adding = e.target.dataset.slot === '1' && !gameColors(gid)[1], c = merged(e.target, hex);
-        saveGameColor(gid, c[0], c[1]);
-        setThemeGame(_themeGame);
-        if (adding) box.innerHTML = colorHtml(gid);
-        else box.querySelectorAll('[data-slot="' + e.target.dataset.slot + '"]').forEach(function(el) { el.value = hex; el.classList.remove('gcm-hex--bad'); });
-      };
       box.onclick = function(e) {
         var btn = e.target.closest('button');
         if (!btn) return;
-        saveGameColor(gid, btn.classList.contains('gcm-color-single') ? gameColors(gid)[0] : null);
-        setThemeGame(_themeGame);
-        box.innerHTML = colorHtml(gid);
+        var c = gameColors(gid), slot = btn.dataset.slot;
+        var apply = function(c0, c1) { saveGameColor(gid, c0, c1); setThemeGame(_themeGame); box.innerHTML = colorHtml(gid); };
+        if (slot) openColorPicker(modal, (getGameConfig()[gid] || {}).name + (slot === '1' ? ' 그라데이션 색' : ' 색'), c[slot] || c[0], function(hex, done) {
+          c[slot] = hex;
+          if (done) apply(c[0], c[1]);
+          else if (gid === _themeGame) paintAccent(c[0], c[1]);   // 고르는 동안 미리 보기
+        });
+        else if (btn.classList.contains('gcm-color-single')) apply(c[0]);
+        else apply(null);
       };
     });
 
