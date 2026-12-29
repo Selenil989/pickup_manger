@@ -4,12 +4,7 @@ var appState = {
   config: null,
   currentGame: null,
   characters: [],
-  meta: [],
-  banner: null,
-  selectedCharacterId: null,
-  rosters: {},
-  evaluationResult: null,
-  previewMeta: {}
+  rosters: {}
 };
 
 // ── INTERNAL ──────────────────────────────────────────────────────────────────
@@ -94,7 +89,10 @@ function charIsReleased(dc) {
 }
 var _cardDragging     = false;
 var _gameDragging     = false;
-var _cardHintDismissed = false;
+var _cardHintDismissed = (function() { try { return localStorage.getItem('pm_card_hint_off') === '1'; } catch(e) { return false; } })();
+var _cardQuery = '';          // 보유 캐릭터: 이름 검색어
+var _cardOwnedOnly = false;   // 보유 캐릭터: 보유만 보기
+var _passOpen = false;        // 재화 탭: 월정액·패스 구성 펼침
 var _plannerCurHalf  = 'first';
 var _plannerNextHalf = 'first';
 var _plannerCurOpen  = false;
@@ -235,14 +233,9 @@ function assetVersion() {
 function loadGameData(gameId) {
   var v = assetVersion();
   var q = v ? '?v=' + v : '';
-  return Promise.all([
-    fetch("data/games/" + gameId + "/characters.json" + q).then(function(res) { return res.json(); }),
-    fetch("data/games/" + gameId + "/meta.json" + q).then(function(res) { return res.json(); }),
-    fetch("data/games/" + gameId + "/banner.json" + q).then(function(res) { return res.json(); })
-  ])
-    .then(function(results) {
-      return { characters: results[0], meta: results[1], banner: results[2] };
-    })
+  return fetch("data/games/" + gameId + "/characters.json" + q)
+    .then(function(res) { return res.json(); })
+    .then(function(chars) { return { characters: chars }; })
     .catch(function(err) {
       console.error("게임 데이터 로드 실패 [" + gameId + "]:", err);
       throw err;
@@ -429,7 +422,6 @@ function importPersonalSettings() {
           if (settings.currency) Object.keys(settings.currency).forEach(function(gid) {
             try { localStorage.setItem('pickup_manager_currency_' + gid, restampCurrency(JSON.stringify(settings.currency[gid]))); } catch(err) {}
           });
-          renderRoster();
           if (isCardGridGame(appState.currentGame)) renderCardGrid();
           if (document.getElementById('tabCurrency').style.display !== 'none') renderCurrencyPage();
           alert('개인 설정을 불러왔습니다.');
@@ -484,25 +476,16 @@ function setGame(gameId) {
     .then(function(data) {
       if (appState.currentGame !== gameId) return;   // 그사이 다른 게임 선택됨 → 늦게 온 응답 무시
       appState.characters = mergeSavedCharacters(gameId, data.characters);
-      appState.meta = data.meta;
-      appState.banner = data.banner;
 
       appState.rosters[gameId] = loadRoster(gameId);   // 저장소가 정본(다른 기기 동기화분 반영) — saveRoster가 즉시 저장하므로 유실 없음
 
-      appState.selectedCharacterId = null;
-      appState.evaluationResult = null;
       _charCustomOrder = null; // 게임 전환 시 카드 순서 캐시 초기화 (게임별 저장 키가 다름)
 
-      renderCharacterSelect();
-      renderRoster();
       if (isCardGridGame(gameId)) {
         renderCardGrid();
       } else {
         renderPlaceholder("캐릭터를 선택하고 분석하기를 누르세요.");
       }
-
-      document.getElementById("metaUpdateBtn").disabled = false;
-      document.getElementById("cardSyncBtn").disabled = false;
     })
     .catch(function() {
       renderError("게임 데이터를 불러오지 못했습니다.");
@@ -521,6 +504,10 @@ function toggleRosterCharacter(characterId) {
   }
 
   if (idx !== -1) {
+    // 보유를 풀면 돌파·전무·메모도 함께 지워지므로, 적어 둔 것이 있으면 먼저 묻는다
+    var had = roster.characters[idx];
+    if ((had.dupeLevel || had.memo || had.isLeveledUp || (had.weapon && had.weapon.hasSignature)) &&
+        !confirm('보유를 해제하면 이 캐릭터의 돌파·전무·육성·메모 기록이 지워집니다. 해제할까요?')) return;
     roster.characters.splice(idx, 1);
   } else {
     roster.characters.push({
@@ -533,7 +520,6 @@ function toggleRosterCharacter(characterId) {
   }
 
   saveRoster(appState.currentGame);
-  renderRoster();
 
   if (isCardGridGame(appState.currentGame)) {
     renderCardGrid();
@@ -578,46 +564,16 @@ function renderGameSelect() {
   }
 }
 
-function renderCharacterSelect() {
-  var select = document.getElementById("characterSelect");
-  if (!select) return; // 드롭박스는 카드 클릭 방식으로 대체되어 제거됨
-  select.innerHTML = '<option value="">캐릭터 선택</option>';
-
-  var filtered = appState.characters.filter(function(c) {
-    var dc = _charEdits[c.id] ? Object.assign({}, c, _charEdits[c.id]) : c;
-    return (dc.rarity || 5) === 5;
+// 카드는 지우지 않고 숨기기만 한다 — 드래그 순서 저장이 화면의 전체 카드를 읽으므로, 빼면 숨은 카드의 순서가 사라짐
+function applyCardFilter() {
+  var q = _cardQuery.trim().toLowerCase(), shown = 0;
+  document.querySelectorAll('#resultsPanel .char-card').forEach(function(c) {
+    var ok = (!_cardOwnedOnly || c.classList.contains('owned')) && c.dataset.name.indexOf(q) !== -1;
+    c.style.display = ok ? '' : 'none';
+    if (ok) shown++;
   });
-
-  filtered.sort(function(a, b) {
-    var da = _charEdits[a.id] ? Object.assign({}, a, _charEdits[a.id]) : a;
-    var db = _charEdits[b.id] ? Object.assign({}, b, _charEdits[b.id]) : b;
-    var ga = !da.isReleased ? 0 : (da.releaseDate ? 1 : 2);
-    var gb = !db.isReleased ? 0 : (db.releaseDate ? 1 : 2);
-    if (ga !== gb) return ga - gb;
-    if (ga === 1) {
-      var ra = /^\d{8}$/.test(da.releaseDate) ? da.releaseDate.slice(0,4)+'-'+da.releaseDate.slice(4,6)+'-'+da.releaseDate.slice(6) : da.releaseDate;
-      var rb = /^\d{8}$/.test(db.releaseDate) ? db.releaseDate.slice(0,4)+'-'+db.releaseDate.slice(4,6)+'-'+db.releaseDate.slice(6) : db.releaseDate;
-      if (ra > rb) return -1;
-      if (ra < rb) return 1;
-      if ((db.rarity || 0) !== (da.rarity || 0)) return (db.rarity || 0) - (da.rarity || 0);
-      var oa = da.releaseOrder || 999999;
-      var ob = db.releaseOrder || 999999;
-      if (oa !== ob) return oa - ob;
-    }
-    var na = da.nameKo || da.name || '';
-    var nb = db.nameKo || db.name || '';
-    return na < nb ? -1 : na > nb ? 1 : 0;
-  });
-
-  for (var i = 0; i < filtered.length; i++) {
-    var char = filtered[i];
-    var dc = _charEdits[char.id] ? Object.assign({}, char, _charEdits[char.id]) : char;
-    var label = (dc.nameKo || dc.name) + (dc.isReleased ? "" : " [출시 예정]");
-    var option = document.createElement("option");
-    option.value = char.id;
-    option.textContent = label;
-    select.appendChild(option);
-  }
+  var empty = document.getElementById('cardEmpty');
+  if (empty) empty.style.display = shown ? 'none' : '';
 }
 
 function renderCardGrid() {
@@ -687,6 +643,12 @@ function renderCardGrid() {
     });
   }
 
+  var ownedCount = sortedChars.filter(function(c) { return ownedMap[c.id]; }).length;
+  html += '<div class="card-tools">' +
+    '<input class="card-search" id="cardSearch" type="search" placeholder="캐릭터 이름 검색" aria-label="캐릭터 이름 검색" value="' + escAttr(_cardQuery) + '">' +
+    '<button class="card-owned-btn' + (_cardOwnedOnly ? ' card-owned-btn--on' : '') + '" id="cardOwnedOnly" aria-pressed="' + _cardOwnedOnly + '">보유만 보기</button>' +
+    '<span class="card-count">보유 <b>' + ownedCount + '</b> / ' + sortedChars.length + '</span></div>';
+
   html += '<div class="card-grid">';
 
   for (var i = 0; i < sortedChars.length; i++) {
@@ -703,7 +665,7 @@ function renderCardGrid() {
     var roleVal = dc[cfg.roleField || 'role'];
     var roleFile = roleVal ? 'role_' + roleVal + cfg.iconExt : '';
 
-    html += '<div class="char-card' + (owned ? ' owned' : '') + '" draggable="true" data-char-id="' + char.id + '">';
+    html += '<div class="char-card' + (owned ? ' owned' : '') + '" draggable="true" data-char-id="' + char.id + '" data-name="' + escAttr(((dc.nameKo || '') + ' ' + (dc.name || '')).toLowerCase()) + '">';
     if (dc.image) {
       html += '<img class="char-card-image" src="' + imgBase + escAttr(dc.image) + imgQ + '" alt="' + escAttr(dc.name) + '" loading="lazy" onerror="this.style.visibility=\'hidden\'">';
     } else {
@@ -723,17 +685,27 @@ function renderCardGrid() {
     if (roleFile) html += '<img class="' + iconCls + '" src="' + imgBase + roleFile + '" alt="" onerror="this.style.visibility=\'hidden\'">';
     if (elementFile) html += '<img class="' + iconCls + '" src="' + imgBase + elementFile + '" alt="" onerror="this.style.visibility=\'hidden\'">';
     html += '</div></div>';
-    if (owned) html += '<div class="char-card-owned-overlay"></div>';
     html += '<div class="char-card-name">' + escAttr(dc.nameKo || dc.name) + '</div>';
     html += '</div>';
   }
 
   html += '<div class="char-card-add"><div class="char-card-add-icon">+</div>' +
     '<div class="char-card-add-label">캐릭터 추가</div></div>';
-  html += '</div>';
+  html += '</div><p class="card-empty" id="cardEmpty" style="display:none">조건에 맞는 캐릭터가 없습니다.</p>';
 
   var panel = document.getElementById('resultsPanel');
+  var typing = document.activeElement && document.activeElement.id === 'cardSearch';   // 동기화로 다시 그려도 입력이 끊기지 않게
   panel.innerHTML = html;
+  applyCardFilter();
+  var search = document.getElementById('cardSearch');
+  if (typing) { search.focus(); search.setSelectionRange(_cardQuery.length, _cardQuery.length); }
+  search.addEventListener('input', function() { _cardQuery = this.value; applyCardFilter(); });
+  document.getElementById('cardOwnedOnly').addEventListener('click', function() {
+    _cardOwnedOnly = !_cardOwnedOnly;
+    this.classList.toggle('card-owned-btn--on', _cardOwnedOnly);
+    this.setAttribute('aria-pressed', _cardOwnedOnly);
+    applyCardFilter();
+  });
 
   // 일반 카드: 클릭=분석 열기, 더블클릭=보유 토글
   var regularCards = panel.querySelectorAll('.char-card');
@@ -760,6 +732,7 @@ function renderCardGrid() {
   if (hintClose) {
     hintClose.addEventListener('click', function() {
       _cardHintDismissed = true;
+      try { localStorage.setItem('pm_card_hint_off', '1'); } catch(e) {}
       var bar = document.getElementById('cardHintBar');
       if (bar) bar.remove();
     });
@@ -978,7 +951,6 @@ function saveCharacterDetail() {
 // roster 변경 후 저장 + 로스터/분석/카드 갱신 (모달 저장·인라인 컨트롤 공용)
 function _persistAndReanalyze() {
   saveRoster(appState.currentGame);
-  renderRoster();
   if (isCardGridGame(appState.currentGame)) renderCardGrid();
 }
 
@@ -1236,41 +1208,6 @@ function closeCharacterEdit() {
   modal.innerHTML = '';
 }
 
-function renderRoster() {
-  var roster = appState.currentGame ? appState.rosters[appState.currentGame] : null;
-
-  var rosterCount = document.getElementById("rosterCount");
-  rosterCount.textContent = roster ? roster.characters.length : 0;
-
-  var rosterList = document.getElementById("rosterList");
-  rosterList.innerHTML = "";
-
-  if (!roster) {
-    return;
-  }
-
-  for (var i = 0; i < appState.characters.length; i++) {
-    var char = appState.characters[i];
-    var owned = false;
-    for (var j = 0; j < roster.characters.length; j++) {
-      if (roster.characters[j].characterId === char.id) {
-        owned = true;
-        break;
-      }
-    }
-
-    var div = document.createElement("div");
-    div.className = "roster-item" + (owned ? " owned" : "");
-    div.textContent = (char.nameKo || char.name) + (charIsReleased(char) ? "" : " ✦");
-    div.title = charIsReleased(char) ? "" : "출시 예정";
-    (function(charId) {
-      div.onclick = function() { toggleRosterCharacter(charId); };
-    })(char.id);
-
-    rosterList.appendChild(div);
-  }
-}
-
 function renderPlaceholder(message) {
   document.getElementById("resultsPanel").innerHTML =
     '<div class="results-placeholder"><p>' + message + '</p></div>';
@@ -1285,11 +1222,9 @@ function renderError(message) {
 // Section 7: Public Event Handlers
 
 function onGameChange(gameId) {
+  if (gameId !== appState.currentGame) _cardQuery = '';
   if (!gameId) {
     appState.currentGame = null;
-    appState.previewMeta = {};
-    document.getElementById("metaUpdateBtn").disabled = true;
-    document.getElementById("cardSyncBtn").disabled = true;
     renderPlaceholder("게임을 선택해주세요.");
     return;
   }
@@ -1297,50 +1232,11 @@ function onGameChange(gameId) {
   if ((config[gameId] && config[gameId].isCustom) || !isCardGridGame(gameId)) {   // 카드 없는 게임(커스텀·무한대)
     appState.currentGame = gameId;
     appState.characters = [];
-    appState.meta = [];
-    appState.banner = null;
-    appState.selectedCharacterId = null;
-    appState.previewMeta = {};
-    document.getElementById("metaUpdateBtn").disabled = true;
-    document.getElementById("cardSyncBtn").disabled = true;
     renderPlaceholder("이 게임은 캐릭터 카드가 없습니다.\n보유 재화 탭에서 재화를 관리할 수 있습니다.");
     return;
   }
   setGame(gameId);
 }
-
-// 관리자 버튼 → 대기열(data/pending-tasks.json)에 기록. Claude가 대화 중 읽어서 처리한다.
-function queueAdminTask(type, characterId) {
-  var game = appState.currentGame;
-  if (!game) { alert('게임을 먼저 선택하세요.'); return; }
-  if (type === 'meta' && !characterId) {
-    alert('메타를 채울 캐릭터를 먼저 선택하세요 (카드를 클릭해 분석 화면을 여세요).');
-    return;
-  }
-  fetch('http://localhost:3001/api/queue-task', {
-    method:  'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body:    JSON.stringify({ type: type, game: game, characterId: characterId || null })
-  })
-  .then(function(res) { return res.json(); })
-  .then(function(j) {
-    if (j && j.success) {
-      var what = type === 'meta' ? '메타 채우기' : '카드 채우기';
-      alert('✅ 예약됨 — ' + what + ' (대기 ' + j.count + '건)\n다음에 Claude와 대화할 때 처리됩니다.');
-    } else {
-      alert('예약 실패: ' + ((j && j.error) || '알 수 없음'));
-    }
-  })
-  .catch(function() {
-    alert('예약 실패 — 로컬 서버(3001)가 실행 중인지 확인하세요.\n(배포된 Pages에서는 안 됩니다 — 관리자 로컬에서 하세요.)');
-  });
-}
-
-// "메타 업데이트" — 지금 보고 있는 캐릭터의 메타를 Claude가 채우도록 예약
-function runMetaUpdate() { queueAdminTask('meta', appState.selectedCharacterId); }
-
-// "카드 데이터 갱신" — 지금 게임의 빠진 카드를 Claude가 찾아 추가하도록 예약
-function runCardSync() { queueAdminTask('card', null); }
 
 // ── INTERNAL ──────────────────────────────────────────────────────────────────
 // Section 10: Currency
@@ -1758,6 +1654,7 @@ function renderPlannerCost(rows, gacha) {
     ].join('');
   }
   var cards   = verCard(rows[0], true) + verCard(rows[1], false);
+  if (!cards) return '<p class="planner-hint-text">목표를 넣으면 예상 금액이 나옵니다.</p>';
   var totalSf = rows[0].ph.totalShortfall + rows[1].ph.totalShortfall;
   return [
     cards ? '<div class="planner-cum-title">구간별 예상 과금</div>' + cards + '<div class="planner-cost-divider"></div>' : '',
@@ -1805,7 +1702,7 @@ function plannerDDay(effEnd) {
   return           { text: '종료됨',           cls: 'planner-dday--ended'  };
 }
 
-function renderPlannerSummaryHtml(pd) {
+function renderPlannerSummaryHtml(pd, gameId) {
   var startDate = pd.startDate || '';
   var endDate   = pd.endDate   || '';
   var autoEnd   = (startDate && !endDate) ? plannerAutoEndDate(startDate) : '';
@@ -1828,13 +1725,11 @@ function renderPlannerSummaryHtml(pd) {
     ].join('');
   }
 
-  // 전반/후반 실제 날짜 구간 (전반 기간 = pd.firstHalfDays, 기본 21일)
-  var firstHalfDays = (pd.firstHalfDays && pd.firstHalfDays > 0) ? pd.firstHalfDays : 21;
+  // 전반/후반 실제 날짜 구간 (후반 시작 = schedMidOf, 캘린더와 같은 규칙)
   function _md(x) { return x ? x.slice(5).replace('-', '/') : '?'; }
   function halfSchedHtml(s, e) {
     if (!s) return '';
-    var mid = new Date(s); mid.setDate(mid.getDate() + firstHalfDays); mid = toLocalYMD(mid);
-    if (e && mid > e) mid = e;
+    var mid = schedMidOf(gameId, s, e, pd.firstHalfDays);
     return '<div class="planner-half-sched">'
          + '<span class="phs-first">전반 ' + _md(s) + '~' + _md(mid) + '</span>'
          + '<span class="phs-second">후반 ' + _md(mid) + '~' + _md(e || '') + '</span>'
@@ -1905,7 +1800,7 @@ function renderPlannerSection(gameId) {
   return [
     '<div class="planner-section">',
     '  <div class="planner-title">버전 플래너<button class="planner-config-btn" id="plannerConfigBtn">⚙</button></div>',
-    '  <div id="plannerSummary">' + renderPlannerSummaryHtml(pd) + '</div>',
+    '  <div id="plannerSummary">' + renderPlannerSummaryHtml(pd, gameId) + '</div>',
     '  <div class="planner-bottom-row">',   // 두 칸 내용은 렌더 직후 updatePlannerResult가 채움
     '    <div class="planner-group planner-group--full">',
     '      <div id="plannerCalcResult"></div>',
@@ -1933,7 +1828,7 @@ function bindPlannerEvents(gameId) {
 
   function refreshSummary(pd) {
     var sumEl = document.getElementById('plannerSummary');
-    if (sumEl) sumEl.innerHTML = renderPlannerSummaryHtml(pd);
+    if (sumEl) sumEl.innerHTML = renderPlannerSummaryHtml(pd, gameId);
   }
 
   function refreshResult(pd) {
@@ -2418,6 +2313,8 @@ function renderSidebarSpend() {
       });
     });
   } catch (e) {}
+  var mine = document.getElementById('menuSpend');
+  if (mine) mine.textContent = year + '년 과금 ' + yearSum.toLocaleString() + '원';
   el.innerHTML = '<span class="ssp-label">과금</span>'
     + '<span class="ssp-year">' + year + '년 <b>' + yearSum.toLocaleString() + '원</b></span>'
     + '<span class="ssp-sep">·</span>'
@@ -2525,16 +2422,13 @@ function renderLedgerPage() {
   function verColor(v) { return v ? VER_COLORS[_verIdx(v)] : ''; }
   function verColorSolid(v) { return v ? VER_COLORS_SOLID[_verIdx(v)] : ''; }
 
-  // 버전 전반/후반 분할 — 전반 = 시작~시작+전반기간(기본 21일=3주), 후반 = 나머지.
-  // (6주 버전 → 3주+3주, 5주 버전 → 3주+2주가 자동으로 됨)
-  var firstHalfDays = (pd.firstHalfDays && pd.firstHalfDays > 0) ? pd.firstHalfDays : 21;
+  // 버전 전반/후반 분할 (후반 시작 = schedMidOf, 캘린더와 같은 규칙)
   function ledgerMd(ymd) { return ymd ? (parseInt(ymd.slice(5, 7), 10) + '/' + parseInt(ymd.slice(8, 10), 10)) : ''; }
   var verSchedule = [];  // {ver, start, end, mid}
   for (var _vi = 0; _vi < verBounds.length; _vi++) {
     var _vs = verBounds[_vi].d;
     var _ve = (_vi + 1 < verBounds.length) ? verBounds[_vi + 1].d : plannerAutoEndDate(_vs);
-    var _vm = new Date(_vs); _vm.setDate(_vm.getDate() + firstHalfDays); _vm = toLocalYMD(_vm);
-    if (_ve && _vm > _ve) _vm = _ve;
+    var _vm = schedMidOf(gameId, _vs, _ve, pd.firstHalfDays);
     verSchedule.push({ ver: verBounds[_vi].v, start: _vs, end: _ve, mid: _vm });
   }
   var halfStart = {};  // 후반 시작일 → '후반' (달력 배지)
@@ -2641,7 +2535,6 @@ function renderLedgerPage() {
     '  <button class="ledger-nav-btn" id="lpPrev" title="이전 달">◀</button>',
     '  <span class="ledger-cal-title">' + y + '년 ' + m + '월</span>',
     '  <button class="ledger-nav-btn" id="lpNext" title="다음 달">▶</button>',
-    '  <a class="ledger-sched-link" href="https://www.subgamecals.com/" target="_blank" rel="noopener noreferrer" title="서브컬쳐 게임 일정 (새 탭에서 열림)">📅 게임 일정 ↗</a>',
     '</div>',
     verBanner,
     schedHtml,
@@ -3023,8 +2916,8 @@ function renderCurrencyPage() {
       '  <span class="currency-equals">= <strong class="currency-pulls" data-id="' + cur.id + '">' + pulls + '</strong>뽑</span>',
       '  <span class="currency-desc">' + escAttr(cur.desc) + '</span>',
       '  <div class="currency-row-actions">',
-      '    <button class="currency-row-btn" data-action="edit" data-game="' + activeGame + '" data-id="' + cur.id + '">✏</button>',
-      '    <button class="currency-row-btn" data-action="delete" data-game="' + activeGame + '" data-id="' + cur.id + '">✕</button>',
+      '    <button class="currency-row-btn" data-action="edit" title="재화 수정" aria-label="재화 수정" data-game="' + activeGame + '" data-id="' + cur.id + '">✏</button>',
+      '    <button class="currency-row-btn" data-action="delete" title="재화 삭제" aria-label="재화 삭제" data-game="' + activeGame + '" data-id="' + cur.id + '">✕</button>',
       '  </div>',
       '</div>'
     ].join('');
@@ -3044,13 +2937,15 @@ function renderCurrencyPage() {
   page.innerHTML = [
     '<div class="currency-header">',
     '  <div class="currency-header-top">',
-    '    <div class="currency-header-info">',
-    '      <h2>현재 보유 재화 리스트</h2>',
-    '      <p class="currency-subtitle">보유 재화를 입력하면 총 뽑기 수를 자동으로 계산합니다.</p>',
+    '    <div class="currency-total">',
+    '      <span>지금 보유</span>',
+    '      <strong id="currencyTotalPulls">' + totalPulls + '</strong>',
+    '      <span>뽑</span>',
+    pity ? '      <span class="currency-total-split">캐릭터 <b id="pityCharPulls">' + pity.charPulls + '</b> · 무기 <b id="pityWeaponPulls">' + pity.weaponPulls + '</b></span>' : '',
     '    </div>',
-    renderPassCards(activeGame),
     '    ' + renderMonthlyPassBadge(activeGame),
     '  </div>',
+    '  <details class="pass-details"' + (_passOpen ? ' open' : '') + '><summary>월정액·패스 구성 보기</summary>' + renderPassCards(activeGame) + '</details>',
     '</div>',
     '<div class="currency-content">',
     '  <div class="currency-rows">' + rowsHtml + '</div>',
@@ -3060,14 +2955,10 @@ function renderCurrencyPage() {
     '  <button class="ledger-open-btn" data-game="' + activeGame + '">📋 내역</button>',
     /Windows/.test(navigator.userAgent) ? '  <button class="reader-btn" id="readerBtn"></button><span class="reader-msg" id="readerMsg" role="status"></span>' : '',
     '</div>',
-    '<div class="currency-total">',
-    '  <span>지금 보유</span>',
-    '  <strong id="currencyTotalPulls">' + totalPulls + '</strong>',
-    '  <span>뽑</span>',
-    pity ? '  <span class="currency-total-split">캐릭터 <b id="pityCharPulls">' + pity.charPulls + '</b> · 무기 <b id="pityWeaponPulls">' + pity.weaponPulls + '</b></span>' : '',
-    '</div>',
     renderPlannerSection(activeGame)
   ].join('');
+
+  page.querySelector('.pass-details').addEventListener('toggle', function() { _passOpen = this.open; });
 
   var readerBtn = document.getElementById('readerBtn');
   if (readerBtn) { readerBtn.addEventListener('click', readerStart); readerShow(_reader.busy, _reader.msg); }
@@ -3298,6 +3189,13 @@ function renderCurrencyPage() {
 
   bindPlannerEvents(activeGame);
   updatePlannerResult(activeGame, loadPlannerData(activeGame));
+
+  // 후반 시작일은 픽업 데이터가 있어야 맞음 → 아직 안 읽었으면 읽은 뒤 플래너 카드만 다시 그림
+  if (CARD_GRID_CONFIG[activeGame] && !_schedChars[activeGame]) schedEnsureChars([activeGame]).then(function() {
+    var sum = document.getElementById('plannerSummary');
+    if (!sum || (_currencyTab || appState.currentGame) !== activeGame || sum.contains(document.activeElement)) return;
+    sum.innerHTML = renderPlannerSummaryHtml(loadPlannerData(activeGame), activeGame);
+  });
 }
 
 // ── INTERNAL ──────────────────────────────────────────────────────────────────
@@ -3372,11 +3270,6 @@ function deleteGame(gameId) {
   if (appState.currentGame === gameId) {
     appState.currentGame = null;
     appState.characters = [];
-    appState.meta = [];
-    appState.banner = null;
-    appState.selectedCharacterId = null;
-    document.getElementById('metaUpdateBtn').disabled = true;
-    document.getElementById('cardSyncBtn').disabled = true;
     renderPlaceholder('게임을 선택해주세요.');
   }
 }
@@ -3867,9 +3760,13 @@ function init() {
     .then(function(config) {
       appState.config = config;
       renderGameSelect();
-      document.getElementById("metaUpdateBtn").disabled = true;
-    document.getElementById("cardSyncBtn").disabled = true;
       renderPlaceholder("게임을 선택해주세요.");
+
+      // 상단 메뉴(⋯): 바깥을 누르거나 항목을 고르면 닫힘
+      var topMenu = document.getElementById('topMenu');
+      document.addEventListener('click', function(e) {
+        if (topMenu.open && (!topMenu.contains(e.target) || e.target.closest('.sidebar-footer-btn'))) topMenu.open = false;
+      });
 
       document.getElementById("addGameBtn").addEventListener("click", function() { openGameConfigModal(null); });
 
@@ -3984,9 +3881,6 @@ function init() {
         document.getElementById("tabAnalysis").style.display  = tab === "analysis"  ? "" : "none";
         document.getElementById("tabCurrency").style.display  = tab === "currency"  ? "" : "none";
         document.getElementById("tabLedger").style.display    = tab === "ledger"    ? "" : "none";
-        document.getElementById("analysisSideContent").style.display = tab === "analysis" ? "" : "none";
-        // 과금액은 항상 표시(모든 탭), 카드 데이터 갱신은 보유 캐릭터 탭만(관리자)
-        document.getElementById("analysisActions").style.display = (tab === "analysis" && !!window.IS_ADMIN) ? "flex" : "none";
         renderSidebarSpend();
 
         if (tab === "currency") {
@@ -4012,21 +3906,7 @@ function init() {
         }
       });
 
-      document.getElementById("metaUpdateBtn").onclick = function() {
-        runMetaUpdate();
-      };
-      document.getElementById("cardSyncBtn").onclick = function() {
-        runCardSync();
-      };
-      // 초기: 과금액 표시(항상) + 카드 데이터 갱신은 보유 캐릭터 탭(관리자)만
       renderSidebarSpend();
-      document.getElementById("analysisActions").style.display = window.IS_ADMIN ? "flex" : "none";
-
-      var rosterList = document.getElementById('rosterList');
-      rosterList.addEventListener('scroll', function() {
-        rosterList.parentNode.classList.toggle('scroll-top', rosterList.scrollTop > 8);
-      });
-
       return syncRosterFromFile().then(function() {
         // 브라우저 진입 시 게임 목록 최상단 게임을 기본 선택(보유 캐릭터 탭)
         var firstCard = document.querySelector("#gameList .game-card");
