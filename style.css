@@ -6,7 +6,7 @@
 
 /* ── 1. CSS Custom Properties ─────────────────────────────── */
 :root {
-  /* 색 — 남색 바탕 + 포인트색 하나. 포인트색은 고른 게임에 따라 아래 [data-theme]에서 바뀜 */
+  /* 색 — 남색 바탕 + 포인트색 하나. 포인트색은 고른 게임에 따라 app.js setThemeGame()이 바꿈 */
   --bg:        #0b0e14;
   --surface:   #131822;
   --border:    #222a38;
@@ -66,14 +66,6 @@
   --fs-4xl:  41px;   /* ~32.8 */
   --fs-5xl:  56px;   /* ~44.8 — 대형 숫자 */
 }
-/* 게임별 포인트색 — app.js setThemeGame()이 <html data-theme>를 바꿈 */
-:root[data-theme="zzz"]          { --accent: #c9e632; }
-:root[data-theme="hsr"]          { --accent: #b39cff; }
-:root[data-theme="wuwa"]         { --accent: #7fd0e6; }
-:root[data-theme="endfield"]     { --accent: #f2dc4e; }
-:root[data-theme="nte"]          { --accent: #35d6c0; }
-:root[data-theme="silverpalace"] { --accent: #ff9d8a; }
-:root[data-theme="ananta"]       { --accent: #ff9ac2; }
 
 /* ── 2. Reset ─────────────────────────────────────────────── */
 *, *::before, *::after {
@@ -3282,3 +3274,7 @@ button.sch-sum:hover { border-color: var(--border-strong); }
 }
 @media (max-width: 560px) { .planner-half-sched { flex-direction: column; gap: 2px; } }   /* 폰: 전반·후반 날짜가 겹치지 않게 두 줄로 */
 @media (max-width: 560px) { .sch-today { display: none; } .planner-sum-range { white-space: nowrap; font-size: var(--fs-2xs); letter-spacing: -0.05em; } }   /* 폰: 오늘은 칸 색으로 표시, 버전 기간은 한 줄로 */
+.gcm-color { flex-shrink: 0; width: 34px; height: 30px; padding: 2px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); cursor: pointer; }
+.gcm-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.gcm-row-text { flex: 1; min-width: 0; }
+@media (max-width: 560px) { .gcm-row { flex-wrap: wrap; } .gcm-row-text { flex: 1 1 calc(100% - 40px); } }   /* 폰: 버튼은 이름 아래 줄로 */

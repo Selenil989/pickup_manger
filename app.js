@@ -1221,8 +1221,33 @@ function renderError(message) {
 // ── PUBLIC ────────────────────────────────────────────────────────────────────
 // Section 7: Public Event Handlers
 
-// 게임별 포인트 색(style.css의 :root[data-theme]) — 색을 안 정한 게임·전체 보기는 기본 파랑
-function setThemeGame(gameId) { document.documentElement.dataset.theme = gameId || ''; }
+// ── 게임별 포인트 색 ── 게임 관리 창에서 고른 색 > 기본 게임 색 > 기본 파랑(직접 추가한 게임·캘린더 전체 보기)
+var GAME_COLORS = { zzz: '#c9e632', hsr: '#b39cff', wuwa: '#7fd0e6', endfield: '#f2dc4e', nte: '#35d6c0', silverpalace: '#ff9d8a', ananta: '#ff9ac2' };
+var DEFAULT_COLOR = '#5b9dff';
+var _themeGame = '';
+function loadGameColors() { try { var o = JSON.parse(localStorage.getItem('pickup_manager_game_colors') || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+function saveGameColor(gameId, hex) {   // hex가 없으면 기본색으로 되돌림
+  var o = loadGameColors();
+  if (hex) o[gameId] = hex; else delete o[gameId];
+  try { localStorage.setItem('pickup_manager_game_colors', JSON.stringify(o)); } catch (e) {}
+}
+function gameColor(gameId) {
+  var own = loadGameColors()[gameId];
+  return /^#[0-9a-f]{6}$/i.test(own) ? own : GAME_COLORS[gameId] || DEFAULT_COLOR;
+}
+// 어두운 색을 골라도 어두운 바탕에서 글자가 읽히도록(명암비 4.5 이상) 흰색을 필요한 만큼만 섞음
+function readableAccent(hex) {
+  var rgb = [1, 3, 5].map(function(i) { return parseInt(hex.substr(i, 2), 16); });
+  function lum(c) {
+    var l = c.map(function(v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2];
+  }
+  var bg = lum([19, 24, 34]);   // --surface
+  while ((lum(rgb) + 0.05) / (bg + 0.05) < 4.5) rgb = rgb.map(function(v) { return Math.min(255, Math.ceil(v + (255 - v) * 0.08)); });
+  return 'rgb(' + rgb.join(',') + ')';
+}
+function paintAccent(hex) { document.documentElement.style.setProperty('--accent', readableAccent(hex)); }
+function setThemeGame(gameId) { _themeGame = gameId || ''; paintAccent(gameColor(_themeGame)); }
 
 function onGameChange(gameId) {
   setThemeGame(gameId);
@@ -2630,6 +2655,7 @@ window.onRemoteSync = function () {
     var c = document.getElementById('tabCurrency'), l = document.getElementById('tabLedger');
     if (c && c.style.display !== 'none') renderCurrencyPage();
     else if (l && l.style.display !== 'none') renderCalendarTab();
+    setThemeGame(_themeGame);   // 다른 기기에서 바꾼 색 반영
     if (appState.currentGame && isCardGridGame(appState.currentGame)) setGame(appState.currentGame);   // 캐릭터 목록 재병합 + 카드 다시 그림
   } catch (e) {}
 };
@@ -2931,7 +2957,7 @@ function renderCurrencyPage() {
     activeGame = (appState.currentGame && config[appState.currentGame]) ? appState.currentGame : gameIds[0];
   }
 
-  setThemeGame(activeGame);
+  if (document.getElementById('tabCurrency').style.display !== 'none') setThemeGame(activeGame);   // 다른 탭에서 게임 관리 창이 다시 그릴 땐 색을 안 바꿈
 
   var cfg = config[activeGame];
   var saved = loadCurrencyData(activeGame);
@@ -3376,12 +3402,14 @@ function openGameConfigModal() {
       var game  = config[gid];
       var gacha = getGachaConfig(gid);
       return [
-        '<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);">',
+        '<div class="gcm-row">',
         iconBox(gid),
-        '  <div style="flex:1;min-width:0;">',
+        '  <div class="gcm-row-text">',
         '    <div style="font-size: var(--fs-base);">' + escAttr(game.name) + '</div>',
         '    <div style="font-size: var(--fs-2xs);color:var(--muted);margin-top:2px;">ID: ' + gid + ' &nbsp;·&nbsp; 캐릭터 천장 ' + gacha.charPity + ' / 무기 천장 ' + gacha.weaponPity + '</div>',
         '  </div>',
+        loadGameColors()[gid] ? '  <button class="detail-btn-cancel gcm-color-reset" data-game="' + gid + '" style="font-size: var(--fs-xs);padding:3px 7px;" title="기본색으로" aria-label="' + escAttr(game.name) + ' 기본색으로">↺</button>' : '',
+        '  <input type="color" class="gcm-color" data-game="' + gid + '" value="' + gameColor(gid) + '" title="게임 색" aria-label="' + escAttr(game.name) + ' 색">',
         '  <button class="detail-btn-cancel gcm-gacha"  data-game="' + gid + '" style="font-size: var(--fs-xs);padding:3px 9px;" title="천장 설정">⚙</button>',
         '  <button class="detail-btn-cancel gcm-rename" data-game="' + gid + '" style="font-size: var(--fs-xs);padding:3px 9px;">이름</button>',
         '  <button class="detail-btn-cancel gcm-remove" data-game="' + gid + '" style="font-size: var(--fs-xs);padding:3px 9px;color:var(--must);border-color:var(--must);">제거</button>',
@@ -3406,7 +3434,7 @@ function openGameConfigModal() {
 
     modal.innerHTML = [
       '<div class="char-detail-overlay" id="gcmOverlay">',
-      '  <div class="char-detail-panel" style="width:440px;">',
+      '  <div class="char-detail-panel" style="width:540px;">',
       '    <div class="detail-header">',
       '      <div class="detail-header-info"><div class="detail-header-name">게임 관리</div></div>',
       '      <button class="detail-close-btn" id="gcmClose">✕</button>',
@@ -3434,6 +3462,14 @@ function openGameConfigModal() {
     var close = function() { modal.style.display = 'none'; };
     document.getElementById('gcmClose').onclick = close;
     document.getElementById('gcmOverlay').onclick = function(e) { if (e.target === this) close(); };
+
+    modal.querySelectorAll('.gcm-color').forEach(function(inp) {
+      inp.oninput = function() { if (this.dataset.game === _themeGame) paintAccent(this.value); };   // 고르는 동안 미리 보기
+      inp.onchange = function() { saveGameColor(this.dataset.game, this.value); setThemeGame(_themeGame); buildModal(); };
+    });
+    modal.querySelectorAll('.gcm-color-reset').forEach(function(btn) {
+      btn.onclick = function() { saveGameColor(this.dataset.game, null); setThemeGame(_themeGame); buildModal(); };
+    });
 
     modal.querySelectorAll('.gcm-gacha').forEach(function(btn) {
       btn.onclick = function() {
