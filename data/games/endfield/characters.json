@@ -492,6 +492,7 @@
     "basePerformance": 5,
     "releaseDate": "2026-10-15",
     "isReleased": true,
+    "pickupEnd": "2026-11-05",
     "version": ""
   },
   {
@@ -507,6 +508,7 @@
     "basePerformance": null,
     "releaseDate": "2026-11-05",
     "isReleased": true,
+    "pickupEnd": "2026-11-25",
     "version": ""
   },
   {
@@ -522,6 +524,7 @@
     "basePerformance": null,
     "releaseDate": "2026-11-25",
     "isReleased": true,
+    "pickupEnd": "2026-12-23",
     "version": "1.7"
   },
   {

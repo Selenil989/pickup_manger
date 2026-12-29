@@ -862,6 +862,7 @@
     "basePerformance": null,
     "releaseDate": "2026-10-21",
     "isReleased": true,
+    "pickupEnd": "2026-11-11",
     "releaseOrder": null
   },
   {
@@ -877,6 +878,7 @@
     "basePerformance": null,
     "releaseDate": "2026-11-11",
     "isReleased": true,
+    "pickupEnd": "2026-12-01",
     "releaseOrder": null
   },
   {
@@ -892,6 +894,7 @@
     "basePerformance": null,
     "releaseDate": "2026-12-02",
     "isReleased": true,
+    "pickupEnd": "2027-01-12",
     "releaseOrder": null
   },
   {
@@ -907,6 +910,7 @@
     "basePerformance": null,
     "releaseDate": "2027-01-01",
     "isReleased": false,
+    "pickupEnd": "2027-01-21",
     "releaseOrder": null
   },
   {
@@ -922,6 +926,7 @@
     "basePerformance": null,
     "releaseDate": "2026-12-02",
     "isReleased": true,
+    "pickupEnd": "2027-01-12",
     "releaseOrder": null
   }
 ]
