@@ -460,7 +460,7 @@ function mergeSavedCharacters(gameId, sourceChars) {
     // 동기화 게임도 image는 리포 값 사용 — 이미지 파일명 변경(.png→.webp) 시 저장된 옛 이름이 덮어써 깨지는 것 방지
     // 출시 정보(날짜·출시 여부·추정 표시)도 리포 값 — 주간 자동 갱신이 검증해 고친 값이 캐시된 사용자에게도 반영되게
     var src = srcById[sc.id];
-    if (src) merged.push(sourceWins ? src : Object.assign({}, sc, { image: src.image || sc.image, releaseDate: src.releaseDate || sc.releaseDate, isReleased: src.isReleased, dateEstimated: src.dateEstimated, pickupEnd: src.pickupEnd, pickupEndEstimated: src.pickupEndEstimated }));
+    if (src) merged.push(sourceWins ? src : Object.assign({}, sc, { image: src.image || sc.image, releaseDate: src.releaseDate || sc.releaseDate, isReleased: src.isReleased, dateEstimated: src.dateEstimated, pickupEnd: src.pickupEnd, pickupEndEstimated: src.pickupEndEstimated, reruns: src.reruns, gift: src.gift }));
     else merged.push(sc);  // 사용자 생성 캐릭터
     used[sc.id] = true;
   }
@@ -1633,12 +1633,18 @@ function paintKpis(row, gacha, sim) {
 
 // 지금 진행 중이거나 3주 안에 시작하는 픽업 캐릭터 (일정 캘린더와 같은 데이터)
 function renderPicks(gameId) {
-  var today = schedToday(), verStart = loadPlannerData(gameId).startDate || today;
+  var today = schedToday(), verStart = loadPlannerData(gameId).startDate || today, seen = {};
   function done(e) { return e.end < today; }
-  return schedEventsForGame(gameId).filter(function(e) {   // 진행 중·3주 안에 시작 + 이번 버전에 시작한 픽업은 끝났어도 '종료'로
-    return e.kind === 'pickup' && e.image && (done(e) ? e.start >= verStart : schedDiff(today, e.start) <= 21);
-  }).sort(function(a, b) { return done(a) - done(b) || schedSort(a, b); }).slice(0, 4).map(function(e) {
-    return '<div class="pick' + (done(e) ? ' pick--done' : '') + '" title="' + escAttr(e.title + ' ' + schedRange(e)) + '"><img src="assets/images/' + e.game + '/' + escAttr(e.image) + '" alt="">'
+  function rank(e) { return done(e) ? 3 : e.start > today ? 2 : e.rerun || e.kind === 'gift' ? 1 : 0; }   // 진행 중 신캐 → 진행 중 복각·배포 → 예정 → 종료
+  var evs = schedEventsForGame(gameId).filter(function(e) {   // 진행 중·3주 안에 시작 + 이번 버전에 시작한 신캐 픽업은 끝났어도 '종료'로
+    if (!e.image || (e.kind !== 'pickup' && e.kind !== 'gift')) return false;
+    return done(e) ? e.kind === 'pickup' && !e.rerun && e.start >= verStart : schedDiff(today, e.start) <= 21;
+  }).sort(function(a, b) { return rank(a) - rank(b) || schedSort(a, b); });
+  var gifts = {};
+  evs.forEach(function(e) { if (e.kind === 'gift') gifts[e.charId] = 1; });
+  return evs.filter(function(e) { return seen[e.image] ? false : (seen[e.image] = true); }).map(function(e) {   // 픽업이면서 배포인 캐릭터는 한 장에 표시만 붙임
+    var tag = gifts[e.charId] ? '<em class="pick-tag sch-chip--gift">배포</em>' : e.rerun ? '<em class="pick-tag sch-lchip--rerun">복각</em>' : '';
+    return '<div class="pick' + (done(e) ? ' pick--done' : '') + '" title="' + escAttr(e.title + ' ' + schedRange(e)) + '"><img src="assets/images/' + e.game + '/' + escAttr(e.image) + '" alt="">' + tag
       + '<div>' + escAttr(e.title) + '<small>' + schedDday(e, today).txt + (e.start > today ? ' 시작' : '') + '</small></div></div>';
   }).join('');
 }

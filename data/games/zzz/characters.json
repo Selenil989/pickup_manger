@@ -478,7 +478,8 @@
     "image": "앨리스.webp",
     "basePerformance": null,
     "releaseDate": "2025-08-06",
-    "isReleased": true
+    "isReleased": true,
+    "reruns": [{ "start": "2027-01-01", "end": "2027-01-12" }]
   },
   {
     "id": "yuzuha",
@@ -927,6 +928,7 @@
     "releaseDate": "2026-12-02",
     "isReleased": true,
     "pickupEnd": "2027-01-12",
-    "releaseOrder": null
+    "releaseOrder": null,
+    "gift": { "start": "2026-12-02", "end": "2027-02-24", "est": true }
   }
 ]

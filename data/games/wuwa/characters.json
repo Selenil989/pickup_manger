@@ -29,7 +29,8 @@
     "basePerformance": 5,
     "releaseDate": "2026-02-05",
     "isReleased": true,
-    "version": ""
+    "version": "",
+    "reruns": [{ "start": "2026-12-22", "end": "2027-01-14" }]
   },
   {
     "id": "augusta",
@@ -445,7 +446,8 @@
     "basePerformance": 5,
     "releaseDate": "2026-01-15",
     "isReleased": true,
-    "version": ""
+    "version": "",
+    "reruns": [{ "start": "2026-12-22", "end": "2027-01-14" }]
   },
   {
     "id": "mortefi",
@@ -845,7 +847,8 @@
     "basePerformance": 5,
     "releaseDate": "2026-05-21",
     "isReleased": true,
-    "version": ""
+    "version": "",
+    "reruns": [{ "start": "2027-01-14", "end": "2027-02-01" }]
   },
   {
     "id": "lucy",
@@ -861,7 +864,8 @@
     "basePerformance": 5,
     "releaseDate": "2026-06-08",
     "isReleased": true,
-    "version": ""
+    "version": "",
+    "reruns": [{ "start": "2026-12-22", "end": "2027-02-01" }]
   },
   {
     "id": "rebecca",
@@ -877,7 +881,8 @@
     "basePerformance": 5,
     "releaseDate": "2026-06-08",
     "isReleased": true,
-    "version": ""
+    "version": "",
+    "reruns": [{ "start": "2026-12-22", "end": "2027-02-01" }]
   },
   {
     "id": "lucilla",
@@ -941,7 +946,8 @@
     "basePerformance": null,
     "releaseDate": "2026-08-20",
     "isReleased": true,
-    "version": ""
+    "version": "",
+    "reruns": [{ "start": "2027-01-14", "end": "2027-02-01" }]
   },
   {
     "id": "jingran",
