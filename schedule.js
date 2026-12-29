@@ -527,6 +527,7 @@ function renderCalendarTab() {
   if (!_schedMonth) _schedMonth = today.slice(0, 7);
   var games = Object.keys(getGameConfig());
   if (_schedFilter !== 'all' && games.indexOf(_schedFilter) === -1) _schedFilter = 'all';
+  setThemeGame(_schedFilter === 'all' ? '' : _schedFilter);
 
   var head = '<div class="sch-toolbar">'
     + '<div class="sch-seg" role="group" aria-label="보기 방식">'
