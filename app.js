@@ -1226,14 +1226,21 @@ var GAME_COLORS = { zzz: '#c9e632', hsr: '#b39cff', wuwa: '#7fd0e6', endfield: '
 var DEFAULT_COLOR = '#5b9dff';
 var _themeGame = '';
 function loadGameColors() { try { var o = JSON.parse(localStorage.getItem('pickup_manager_game_colors') || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
-function saveGameColor(gameId, hex) {   // hex가 없으면 기본색으로 되돌림
+// 두 번째 색(그라데이션)은 '게임id:2'에 따로 둠 — 이미 저장된 한 가지 색은 그대로 유효
+function saveGameColor(gameId, hex, hex2) {   // hex가 없으면 기본색으로 되돌림
   var o = loadGameColors();
-  if (hex) o[gameId] = hex; else delete o[gameId];
+  delete o[gameId]; delete o[gameId + ':2'];
+  if (hex) o[gameId] = hex;
+  if (hex2) o[gameId + ':2'] = hex2;
   try { localStorage.setItem('pickup_manager_game_colors', JSON.stringify(o)); } catch (e) {}
 }
-function gameColor(gameId) {
-  var own = loadGameColors()[gameId];
-  return /^#[0-9a-f]{6}$/i.test(own) ? own : GAME_COLORS[gameId] || DEFAULT_COLOR;
+function parseHex(t) {   // 'ff5c39' · '#FF5C39' · '#f53' → '#ff5c39', 색 코드가 아니면 null
+  var m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(String(t).trim());
+  return m && '#' + (m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1]).toLowerCase();
+}
+function gameColors(gameId) {   // [색, 그라데이션 끝 색 또는 null]
+  var o = loadGameColors();
+  return [parseHex(o[gameId]) || GAME_COLORS[gameId] || DEFAULT_COLOR, parseHex(o[gameId + ':2'])];
 }
 // 어두운 색을 골라도 어두운 바탕에서 글자가 읽히도록(명암비 4.5 이상) 흰색을 필요한 만큼만 섞음
 function readableAccent(hex) {
@@ -1246,8 +1253,12 @@ function readableAccent(hex) {
   while ((lum(rgb) + 0.05) / (bg + 0.05) < 4.5) rgb = rgb.map(function(v) { return Math.min(255, Math.ceil(v + (255 - v) * 0.08)); });
   return 'rgb(' + rgb.join(',') + ')';
 }
-function paintAccent(hex) { document.documentElement.style.setProperty('--accent', readableAccent(hex)); }
-function setThemeGame(gameId) { _themeGame = gameId || ''; paintAccent(gameColor(_themeGame)); }
+function paintAccent(hex, hex2) {
+  var st = document.documentElement.style;
+  st.setProperty('--accent', readableAccent(hex));
+  if (hex2) st.setProperty('--accent2', readableAccent(hex2)); else st.removeProperty('--accent2');
+}
+function setThemeGame(gameId) { _themeGame = gameId || ''; paintAccent.apply(null, gameColors(_themeGame)); }
 
 function onGameChange(gameId) {
   setThemeGame(gameId);
@@ -3398,6 +3409,16 @@ function openGameConfigModal() {
       return '<span style="width:' + d + 'px;height:' + d + 'px;border-radius:6px;background:' + meta.iconBg + ';color:' + meta.iconColor + ';font-size: var(--fs-2xs);font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0;' + op + '">' + meta.iconText + '</span>';
     };
 
+    var colorHtml = function(gid) {   // 색 줄: [팔레트][코드] [팔레트][코드]✕ ↺
+      var c = gameColors(gid);
+      var pick = function(slot, title) { return '<input type="color" class="gcm-color" data-slot="' + slot + '" value="' + (c[slot] || c[0]) + '" title="' + title + '" aria-label="' + title + '">'; };
+      var hex  = function(slot, title) { return '<input type="text" class="gcm-hex" data-slot="' + slot + '" value="' + c[slot] + '" maxlength="7" spellcheck="false" autocomplete="off" title="색 코드 (예: #ff5c39)" aria-label="' + title + ' 코드">'; };
+      return pick(0, '게임 색') + hex(0, '게임 색')
+        + (c[1] ? pick(1, '그라데이션 색') + hex(1, '그라데이션 색') + '<button class="detail-btn-cancel gcm-color-single" title="그라데이션 빼기" aria-label="그라데이션 빼기">✕</button>'
+                : '<label class="gcm-color-add">+ 그라데이션' + pick(1, '그라데이션 색 추가') + '</label>')
+        + '<button class="detail-btn-cancel gcm-color-reset" title="기본색으로" aria-label="기본색으로">↺</button>';
+    };
+
     var registeredHtml = Object.keys(config).map(function(gid) {
       var game  = config[gid];
       var gacha = getGachaConfig(gid);
@@ -3408,11 +3429,10 @@ function openGameConfigModal() {
         '    <div style="font-size: var(--fs-base);">' + escAttr(game.name) + '</div>',
         '    <div style="font-size: var(--fs-2xs);color:var(--muted);margin-top:2px;">ID: ' + gid + ' &nbsp;·&nbsp; 캐릭터 천장 ' + gacha.charPity + ' / 무기 천장 ' + gacha.weaponPity + '</div>',
         '  </div>',
-        loadGameColors()[gid] ? '  <button class="detail-btn-cancel gcm-color-reset" data-game="' + gid + '" style="font-size: var(--fs-xs);padding:3px 7px;" title="기본색으로" aria-label="' + escAttr(game.name) + ' 기본색으로">↺</button>' : '',
-        '  <input type="color" class="gcm-color" data-game="' + gid + '" value="' + gameColor(gid) + '" title="게임 색" aria-label="' + escAttr(game.name) + ' 색">',
         '  <button class="detail-btn-cancel gcm-gacha"  data-game="' + gid + '" style="font-size: var(--fs-xs);padding:3px 9px;" title="천장 설정">⚙</button>',
         '  <button class="detail-btn-cancel gcm-rename" data-game="' + gid + '" style="font-size: var(--fs-xs);padding:3px 9px;">이름</button>',
         '  <button class="detail-btn-cancel gcm-remove" data-game="' + gid + '" style="font-size: var(--fs-xs);padding:3px 9px;color:var(--must);border-color:var(--must);">제거</button>',
+        '  <div class="gcm-colors" role="group" aria-label="' + escAttr(game.name) + ' 색" data-game="' + gid + '">' + colorHtml(gid) + '</div>',
         '</div>'
       ].join('');
     }).join('') || '<p style="font-size: var(--fs-base);color:var(--muted);padding:8px 0;">등록된 게임이 없습니다.</p>';
@@ -3434,7 +3454,7 @@ function openGameConfigModal() {
 
     modal.innerHTML = [
       '<div class="char-detail-overlay" id="gcmOverlay">',
-      '  <div class="char-detail-panel" style="width:540px;">',
+      '  <div class="char-detail-panel" style="width:480px;">',
       '    <div class="detail-header">',
       '      <div class="detail-header-info"><div class="detail-header-name">게임 관리</div></div>',
       '      <button class="detail-close-btn" id="gcmClose">✕</button>',
@@ -3463,12 +3483,30 @@ function openGameConfigModal() {
     document.getElementById('gcmClose').onclick = close;
     document.getElementById('gcmOverlay').onclick = function(e) { if (e.target === this) close(); };
 
-    modal.querySelectorAll('.gcm-color').forEach(function(inp) {
-      inp.oninput = function() { if (this.dataset.game === _themeGame) paintAccent(this.value); };   // 고르는 동안 미리 보기
-      inp.onchange = function() { saveGameColor(this.dataset.game, this.value); setThemeGame(_themeGame); buildModal(); };
-    });
-    modal.querySelectorAll('.gcm-color-reset').forEach(function(btn) {
-      btn.onclick = function() { saveGameColor(this.dataset.game, null); setThemeGame(_themeGame); buildModal(); };
+    modal.querySelectorAll('.gcm-colors').forEach(function(box) {
+      var gid = box.dataset.game;
+      var merged = function(el, hex) { var c = gameColors(gid); c[el.dataset.slot] = hex; return c; };   // 이 칸의 색 + 나머지 칸의 저장된 색
+      box.oninput = function(e) {   // 고르는 동안 미리 보기
+        var hex = parseHex(e.target.value);
+        if (e.target.classList.contains('gcm-hex')) e.target.classList.toggle('gcm-hex--bad', !hex);
+        if (hex && gid === _themeGame) paintAccent.apply(null, merged(e.target, hex));
+      };
+      box.onchange = function(e) {
+        var hex = parseHex(e.target.value);
+        if (!hex) { setThemeGame(_themeGame); return; }   // 잘못된 코드는 저장하지 않고 빨간 테두리로 남김
+        var adding = e.target.dataset.slot === '1' && !gameColors(gid)[1], c = merged(e.target, hex);
+        saveGameColor(gid, c[0], c[1]);
+        setThemeGame(_themeGame);
+        if (adding) box.innerHTML = colorHtml(gid);
+        else box.querySelectorAll('[data-slot="' + e.target.dataset.slot + '"]').forEach(function(el) { el.value = hex; el.classList.remove('gcm-hex--bad'); });
+      };
+      box.onclick = function(e) {
+        var btn = e.target.closest('button');
+        if (!btn) return;
+        saveGameColor(gid, btn.classList.contains('gcm-color-single') ? gameColors(gid)[0] : null);
+        setThemeGame(_themeGame);
+        box.innerHTML = colorHtml(gid);
+      };
     });
 
     modal.querySelectorAll('.gcm-gacha').forEach(function(btn) {
