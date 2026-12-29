@@ -1005,6 +1005,7 @@
     "basePerformance": null,
     "releaseDate": "2026-11-12",
     "isReleased": true,
+    "pickupEnd": "2026-12-03",
     "version": ""
   },
   {
@@ -1021,6 +1022,7 @@
     "basePerformance": null,
     "releaseDate": "2026-12-22",
     "isReleased": false,
+    "pickupEnd": "2027-01-14",
     "version": "4.0"
   },
   {
@@ -1037,6 +1039,7 @@
     "basePerformance": null,
     "releaseDate": "2027-01-14",
     "isReleased": false,
+    "pickupEnd": "2027-02-01",
     "version": "4.0"
   }
 ]
