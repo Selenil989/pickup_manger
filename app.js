@@ -1221,7 +1221,36 @@ function renderError(message) {
 // ── PUBLIC ────────────────────────────────────────────────────────────────────
 // Section 7: Public Event Handlers
 
+// ── 게임별 포인트 색 ── 게임 관리 창에서 고른 색 > 기본 게임 색 > 기본 파랑(직접 추가한 게임·캘린더 전체 보기)
+var GAME_COLORS = { zzz: '#c9e632', hsr: '#b39cff', wuwa: '#7fd0e6', endfield: '#f2dc4e', nte: '#35d6c0', silverpalace: '#ff9d8a', ananta: '#ff9ac2' };
+var DEFAULT_COLOR = '#5b9dff';
+var _themeGame = '';
+function loadGameColors() { try { var o = JSON.parse(localStorage.getItem('pickup_manager_game_colors') || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+function saveGameColor(gameId, hex) {   // hex가 없으면 기본색으로 되돌림
+  var o = loadGameColors();
+  if (hex) o[gameId] = hex; else delete o[gameId];
+  try { localStorage.setItem('pickup_manager_game_colors', JSON.stringify(o)); } catch (e) {}
+}
+function gameColor(gameId) {
+  var own = loadGameColors()[gameId];
+  return /^#[0-9a-f]{6}$/i.test(own) ? own : GAME_COLORS[gameId] || DEFAULT_COLOR;
+}
+// 어두운 색을 골라도 어두운 바탕에서 글자가 읽히도록(명암비 4.5 이상) 흰색을 필요한 만큼만 섞음
+function readableAccent(hex) {
+  var rgb = [1, 3, 5].map(function(i) { return parseInt(hex.substr(i, 2), 16); });
+  function lum(c) {
+    var l = c.map(function(v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2];
+  }
+  var bg = lum([19, 24, 34]);   // --surface
+  while ((lum(rgb) + 0.05) / (bg + 0.05) < 4.5) rgb = rgb.map(function(v) { return Math.min(255, Math.ceil(v + (255 - v) * 0.08)); });
+  return 'rgb(' + rgb.join(',') + ')';
+}
+function paintAccent(hex) { document.documentElement.style.setProperty('--accent', readableAccent(hex)); }
+function setThemeGame(gameId) { _themeGame = gameId || ''; paintAccent(gameColor(_themeGame)); }
+
 function onGameChange(gameId) {
+  setThemeGame(gameId);
   if (gameId !== appState.currentGame) _cardQuery = '';
   if (!gameId) {
     appState.currentGame = null;
@@ -1570,6 +1599,38 @@ function supplyBands(sParts, need) {
     + '</div>';
 }
 
+function manwon(sf, gacha) {   // 약 22.9만 원 (1만 원 미만은 원 단위)
+  var w = Math.round(sf / gacha.packagePulls * gacha.packagePrice);
+  return '약 ' + (w >= 10000 ? Math.round(w / 1000) / 10 + '만 원' : w.toLocaleString() + '원');
+}
+
+// 재화 탭 맨 위 네 칸 중 '이번 버전 부족'·'예상 금액'
+function paintKpis(row, gacha, sim) {
+  var short = document.getElementById('kpiShort'), cost = document.getElementById('kpiCost');
+  if (!short || !cost) return;
+  function put(el, big, small, cls) { el.innerHTML = '<b class="' + (cls || '') + '">' + big + '</b><small>' + small + '</small>'; }
+  var sf = row.ph.totalShortfall, hasPkg = gacha.packagePrice > 0 && gacha.packagePulls > 0;
+  if (!row.ph.hasAnyGoal) {
+    put(short, '–', '버전 플래너에서 목표를 정하면 계산합니다');
+    put(cost, '–', '목표 없음');
+    return;
+  }
+  put(short, Math.round(sf) + '뽑', '달성 확률 ' + (sim ? (sim.rate * 100).toFixed(1) + '%' : '--'), sf > 0 ? '' : 'goal-ok');
+  if (sf > 0 && !hasPkg) put(cost, '–', '게임 관리의 천장 설정에서 1트럭 정보를 넣으면 계산합니다');
+  else put(cost, sf > 0 ? manwon(sf, gacha).replace('약 ', '') : '0원', sf > 0 ? '이번 버전 목표까지' : '지금 재화로 충분합니다', sf > 0 ? 'goal-short' : 'goal-ok');
+}
+
+// 지금 진행 중이거나 3주 안에 시작하는 픽업 캐릭터 (일정 캘린더와 같은 데이터)
+function renderPicks(gameId) {
+  var today = schedToday();
+  return schedEventsForGame(gameId).filter(function(e) {
+    return e.kind === 'pickup' && e.image && e.end >= today && schedDiff(today, e.start) <= 21;
+  }).sort(schedSort).slice(0, 4).map(function(e) {
+    return '<div class="pick" title="' + escAttr(e.title + ' ' + schedRange(e)) + '"><img src="assets/images/' + e.game + '/' + escAttr(e.image) + '" alt="">'
+      + '<div>' + escAttr(e.title) + '<small>' + schedDday(e, today).txt + (e.start > today ? ' 시작' : '') + '</small></div></div>';
+  }).join('');
+}
+
 function renderGoalCard(rows, pity, gacha, sims, on) {
   var sParts = SUPPLY_TOGGLES.filter(function(t) { return on[t[0]] && gacha[t[3]] > 0; }).map(function(t) { return [t[2], gacha[t[3]], t[0]]; });
   var supply = sParts.reduce(function(a, p) { return a + p[1]; }, 0);
@@ -1583,10 +1644,6 @@ function renderGoalCard(rows, pity, gacha, sims, on) {
     return '<div class="goal-card">' + head + supplyHint + '<p class="planner-hint-text">위 버전 카드의 전반/후반에 캐릭터·무기 목표를 넣으면 부족한 뽑기와 금액을 계산합니다.</p></div>';
   }
   var hasPkg = gacha.packagePrice > 0 && gacha.packagePulls > 0;
-  function manwon(sf) {   // 약 22.9만 원 (1만 원 미만은 원 단위)
-    var w = Math.round(sf / gacha.packagePulls * gacha.packagePrice);
-    return '약 ' + (w >= 10000 ? Math.round(w / 1000) / 10 + '만 원' : w.toLocaleString() + '원');
-  }
   var totalSf = 0;
 
   var rowsHtml = rows.map(function(r, i) {
@@ -1615,7 +1672,7 @@ function renderGoalCard(rows, pity, gacha, sims, on) {
       '</div>',
       '<div class="goal-row-foot"><span>필요 ' + Math.round(need) + '뽑 = ' + parts.join(' + ') + (i === 1 ? ' · 이번 버전에서 남는 재화 ' + Math.round(r.start) : '') + (supply ? ' · ' + supplyText : '') + '</span>',
       sf > 0
-        ? '<strong class="goal-short">' + (hasPkg ? manwon(sf) : '부족 ' + Math.round(sf) + '뽑') + '</strong>'
+        ? '<strong class="goal-short">' + (hasPkg ? manwon(sf, gacha) : '부족 ' + Math.round(sf) + '뽑') + '</strong>'
         : '<strong class="goal-ok">충분 · ' + Math.round(left) + '뽑 남음</strong>',
       '</div>',
       '</div>'
@@ -1624,7 +1681,7 @@ function renderGoalCard(rows, pity, gacha, sims, on) {
 
   var total = totalSf > 0
     ? '<span>합계 부족 ' + Math.round(totalSf) + '뽑</span>'
-      + (hasPkg ? '<span><strong>' + manwon(totalSf) + '</strong> <small>· ' + gacha.packagePulls + '뽑 패키지 ' + (totalSf / gacha.packagePulls).toFixed(1) + '개</small></span>' : '')
+      + (hasPkg ? '<span><strong>' + manwon(totalSf, gacha) + '</strong> <small>· ' + gacha.packagePulls + '뽑 패키지 ' + (totalSf / gacha.packagePulls).toFixed(1) + '개</small></span>' : '')
     : '<span class="goal-ok">지금 보유 재화로 목표 달성 가능</span>';
   return '<div class="goal-card">' + head + supplyHint + rowsHtml + '<div class="goal-total">' + total + '</div></div>';
 }
@@ -1679,6 +1736,7 @@ function updatePlannerResult(gameId, pd) {
     { label: '다음 버전' + (nextVer ? ' ' + escAttr(nextVer) : ''),        ph: r.next.phases, left: r.next.residual, start: cr.commonPulls + cr.characterOnlyPulls + cr.weaponOnlyPulls }
   ];
   function paint(sims) {
+    paintKpis(rows[0], gacha, sims[0]);
     var el = document.getElementById('plannerCalcResult');
     if (el) el.innerHTML = renderGoalCard(rows, pity, gacha, sims, { supply: !!pd.showSupply, monthly: !!pd.showMonthly, pass: !!pd.showPass });
   }
@@ -2056,17 +2114,27 @@ function applyMonthlyDailyToEntry(gid, entry) {
   try { localStorage.setItem('pickup_manager_monthly_lastcredit_' + gid, todayYmd); } catch (e) {}
 }
 
+function monthlyPassState(gameId) {
+  var end  = loadMonthlyPassEndDate(gameId);
+  var days = calcMonthlyPassDays(end);
+  var over = days === null || days <= 0;
+  return { label: end ? (over ? '만료' : 'D-' + days) : '없음', cls: 'mp-badge ' + (over ? 'mp-badge--expired' : days <= 7 ? 'mp-badge--warn' : 'mp-badge--ok'),
+    note: end ? end + ' 만료' : '⚙에서 만료일을 정할 수 있습니다' };
+}
+function refreshMonthlyPassBadge(gameId) {
+  var badge = document.getElementById('monthlyPassBadge'), st = monthlyPassState(gameId);
+  if (!badge) return;
+  badge.className = st.cls;
+  document.getElementById('mpDays').textContent = st.label;
+  document.getElementById('mpNote').textContent = st.note;
+}
 function renderMonthlyPassBadge(gameId) {
-  var endDate = loadMonthlyPassEndDate(gameId);
-  var days    = calcMonthlyPassDays(endDate);
-  var label   = (days === null || days <= 0) ? '만료' : 'D-' + days;
-  var cls     = (days === null || days <= 0) ? 'mp-badge--expired' : (days <= 7 ? 'mp-badge--warn' : 'mp-badge--ok');
+  var st      = monthlyPassState(gameId);
   var cfg     = getGameConfig()[gameId];
   var curOpts = ((cfg && cfg.currencies) || []).map(function(c) { return '<option value="' + c.id + '">' + escAttr(c.name) + '</option>'; }).join('');
   return [
-    '<div class="mp-badge ' + cls + '" id="monthlyPassBadge">',
-    '  <span class="mp-label">월정액</span>',
-    '  <span class="mp-days" id="mpDays">' + label + '</span>',
+    '<div class="' + st.cls + '" id="monthlyPassBadge">',
+    '  <span class="mp-days" id="mpDays">' + st.label + '</span>',
     '  <button class="mp-add-btn" id="mpAddBtn" data-game="' + gameId + '">+30일</button>',
     '  <button class="mp-cfg-btn" id="mpCfgBtn" data-game="' + gameId + '" title="날짜·일일지급 설정">⚙</button>',
     '  <div class="mp-cfg-popup" id="mpCfgPopup" style="display:none;">',
@@ -2587,6 +2655,7 @@ window.onRemoteSync = function () {
     var c = document.getElementById('tabCurrency'), l = document.getElementById('tabLedger');
     if (c && c.style.display !== 'none') renderCurrencyPage();
     else if (l && l.style.display !== 'none') renderCalendarTab();
+    setThemeGame(_themeGame);   // 다른 기기에서 바꾼 색 반영
     if (appState.currentGame && isCardGridGame(appState.currentGame)) setGame(appState.currentGame);   // 캐릭터 목록 재병합 + 카드 다시 그림
   } catch (e) {}
 };
@@ -2888,6 +2957,8 @@ function renderCurrencyPage() {
     activeGame = (appState.currentGame && config[appState.currentGame]) ? appState.currentGame : gameIds[0];
   }
 
+  if (document.getElementById('tabCurrency').style.display !== 'none') setThemeGame(activeGame);   // 다른 탭에서 게임 관리 창이 다시 그릴 땐 색을 안 바꿈
+
   var cfg = config[activeGame];
   var saved = loadCurrencyData(activeGame);
 
@@ -2937,13 +3008,15 @@ function renderCurrencyPage() {
   page.innerHTML = [
     '<div class="currency-header">',
     '  <div class="currency-header-top">',
-    '    <div class="currency-total">',
-    '      <span>지금 보유</span>',
-    '      <strong id="currencyTotalPulls">' + totalPulls + '</strong>',
-    '      <span>뽑</span>',
-    pity ? '      <span class="currency-total-split">캐릭터 <b id="pityCharPulls">' + pity.charPulls + '</b> · 무기 <b id="pityWeaponPulls">' + pity.weaponPulls + '</b></span>' : '',
+    '    <div class="kpis">',
+    '      <div class="kpi kpi--main"><span>지금 보유</span><b><span id="currencyTotalPulls">' + totalPulls + '</span>뽑</b>',
+    pity ? '      <small>캐릭터 <b id="pityCharPulls">' + pity.charPulls + '</b> · 무기 <b id="pityWeaponPulls">' + pity.weaponPulls + '</b></small>' : '',
+    '      </div>',
+    '      <div class="kpi"><span>이번 버전 부족</span><div id="kpiShort"></div></div>',
+    '      <div class="kpi"><span>예상 금액</span><div id="kpiCost"></div></div>',
+    '      <div class="kpi"><span>월정액</span>' + renderMonthlyPassBadge(activeGame) + '<small id="mpNote">' + monthlyPassState(activeGame).note + '</small></div>',
     '    </div>',
-    '    ' + renderMonthlyPassBadge(activeGame),
+    '    <div class="picks" id="currencyPicks" aria-label="진행 중·예정 픽업">' + renderPicks(activeGame) + '</div>',
     '  </div>',
     '  <details class="pass-details"' + (_passOpen ? ' open' : '') + '><summary>월정액·패스 구성 보기</summary>' + renderPassCards(activeGame) + '</details>',
     '</div>',
@@ -2999,7 +3072,7 @@ function renderCurrencyPage() {
   page.querySelectorAll('.currency-type-select').forEach(function(sel) {
     sel.addEventListener('change', function() {
       editCurrencyType(this.dataset.game, this.dataset.id, this.value);
-      refreshPitySummary(this.dataset.game);
+      updatePlannerResult(this.dataset.game, loadPlannerData(this.dataset.game));
     });
   });
 
@@ -3084,14 +3157,8 @@ function renderCurrencyPage() {
   var mpBtn = document.getElementById('mpAddBtn');
   if (mpBtn) {
     mpBtn.addEventListener('click', function() {
-      var newEnd = extendMonthlyPass(this.dataset.game);
-      var days  = calcMonthlyPassDays(newEnd);
-      var label = days <= 0 ? '만료' : 'D-' + days;
-      var badge = document.getElementById('monthlyPassBadge');
-      if (badge) {
-        badge.className = 'mp-badge ' + (days <= 0 ? 'mp-badge--expired' : days <= 7 ? 'mp-badge--warn' : 'mp-badge--ok');
-        document.getElementById('mpDays').textContent = label;
-      }
+      extendMonthlyPass(this.dataset.game);
+      refreshMonthlyPassBadge(this.dataset.game);
     });
   }
 
@@ -3128,13 +3195,7 @@ function renderCurrencyPage() {
       var inp = document.getElementById('mpCfgDate');
       if (inp && inp.value) {
         saveMonthlyPassEndDate(gid, inp.value);
-        var days  = calcMonthlyPassDays(inp.value);
-        var label = (days === null || days <= 0) ? '만료' : 'D-' + days;
-        var badge = document.getElementById('monthlyPassBadge');
-        if (badge) {
-          badge.className = 'mp-badge ' + (days === null || days <= 0 ? 'mp-badge--expired' : days <= 7 ? 'mp-badge--warn' : 'mp-badge--ok');
-          document.getElementById('mpDays').textContent = label;
-        }
+        refreshMonthlyPassBadge(gid);
       }
       document.getElementById('mpCfgPopup').style.display = 'none';
     });
@@ -3190,10 +3251,12 @@ function renderCurrencyPage() {
   bindPlannerEvents(activeGame);
   updatePlannerResult(activeGame, loadPlannerData(activeGame));
 
-  // 후반 시작일은 픽업 데이터가 있어야 맞음 → 아직 안 읽었으면 읽은 뒤 플래너 카드만 다시 그림
+  // 후반 시작일은 픽업 데이터가 있어야 맞음 → 아직 안 읽었으면 읽은 뒤 픽업 캐릭터와 플래너 카드만 다시 그림
   if (CARD_GRID_CONFIG[activeGame] && !_schedChars[activeGame]) schedEnsureChars([activeGame]).then(function() {
     var sum = document.getElementById('plannerSummary');
-    if (!sum || (_currencyTab || appState.currentGame) !== activeGame || sum.contains(document.activeElement)) return;
+    if (!sum || (_currencyTab || appState.currentGame) !== activeGame) return;
+    document.getElementById('currencyPicks').innerHTML = renderPicks(activeGame);
+    if (sum.contains(document.activeElement)) return;
     sum.innerHTML = renderPlannerSummaryHtml(loadPlannerData(activeGame), activeGame);
   });
 }
@@ -3339,12 +3402,14 @@ function openGameConfigModal() {
       var game  = config[gid];
       var gacha = getGachaConfig(gid);
       return [
-        '<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);">',
+        '<div class="gcm-row">',
         iconBox(gid),
-        '  <div style="flex:1;min-width:0;">',
+        '  <div class="gcm-row-text">',
         '    <div style="font-size: var(--fs-base);">' + escAttr(game.name) + '</div>',
         '    <div style="font-size: var(--fs-2xs);color:var(--muted);margin-top:2px;">ID: ' + gid + ' &nbsp;·&nbsp; 캐릭터 천장 ' + gacha.charPity + ' / 무기 천장 ' + gacha.weaponPity + '</div>',
         '  </div>',
+        loadGameColors()[gid] ? '  <button class="detail-btn-cancel gcm-color-reset" data-game="' + gid + '" style="font-size: var(--fs-xs);padding:3px 7px;" title="기본색으로" aria-label="' + escAttr(game.name) + ' 기본색으로">↺</button>' : '',
+        '  <input type="color" class="gcm-color" data-game="' + gid + '" value="' + gameColor(gid) + '" title="게임 색" aria-label="' + escAttr(game.name) + ' 색">',
         '  <button class="detail-btn-cancel gcm-gacha"  data-game="' + gid + '" style="font-size: var(--fs-xs);padding:3px 9px;" title="천장 설정">⚙</button>',
         '  <button class="detail-btn-cancel gcm-rename" data-game="' + gid + '" style="font-size: var(--fs-xs);padding:3px 9px;">이름</button>',
         '  <button class="detail-btn-cancel gcm-remove" data-game="' + gid + '" style="font-size: var(--fs-xs);padding:3px 9px;color:var(--must);border-color:var(--must);">제거</button>',
@@ -3369,7 +3434,7 @@ function openGameConfigModal() {
 
     modal.innerHTML = [
       '<div class="char-detail-overlay" id="gcmOverlay">',
-      '  <div class="char-detail-panel" style="width:440px;">',
+      '  <div class="char-detail-panel" style="width:540px;">',
       '    <div class="detail-header">',
       '      <div class="detail-header-info"><div class="detail-header-name">게임 관리</div></div>',
       '      <button class="detail-close-btn" id="gcmClose">✕</button>',
@@ -3397,6 +3462,14 @@ function openGameConfigModal() {
     var close = function() { modal.style.display = 'none'; };
     document.getElementById('gcmClose').onclick = close;
     document.getElementById('gcmOverlay').onclick = function(e) { if (e.target === this) close(); };
+
+    modal.querySelectorAll('.gcm-color').forEach(function(inp) {
+      inp.oninput = function() { if (this.dataset.game === _themeGame) paintAccent(this.value); };   // 고르는 동안 미리 보기
+      inp.onchange = function() { saveGameColor(this.dataset.game, this.value); setThemeGame(_themeGame); buildModal(); };
+    });
+    modal.querySelectorAll('.gcm-color-reset').forEach(function(btn) {
+      btn.onclick = function() { saveGameColor(this.dataset.game, null); setThemeGame(_themeGame); buildModal(); };
+    });
 
     modal.querySelectorAll('.gcm-gacha').forEach(function(btn) {
       btn.onclick = function() {
@@ -3685,7 +3758,7 @@ function openPlannerConfigModal(gameId) {
     '      </div>',
     '      <p id="pcfHalfHint"    style="font-size: var(--fs-xs);color:var(--muted);margin:0;">후반 = 버전 종료일까지 나머지 (기본 전반 21일 = 3주)</p>',
     '      <p id="pcfAutoHint"    style="font-size: var(--fs-xs);color:var(--muted);margin:0;">' + initialHints.autoEndHint + '</p>',
-    '      <p id="pcfNextHint"    style="font-size: var(--fs-xs);color:var(--acc,#7b68ee);margin:0;">' + initialHints.nextStartHint + '</p>',
+    '      <p id="pcfNextHint"    style="font-size: var(--fs-xs);color:var(--accent);margin:0;">' + initialHints.nextStartHint + '</p>',
     '      <div style="border-top:1px solid var(--border);margin-top:4px;padding-top:10px;font-size: var(--fs-xs);color:var(--muted);">다음 버전 (시작일 = 현재 버전 종료일)</div>',
     '      <div class="edit-row">',
     '        <label class="edit-label">다음 버전</label>',
