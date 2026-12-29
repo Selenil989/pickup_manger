@@ -2236,9 +2236,7 @@ function currencyName(gameId, curId) {
   return curId || '';
 }
 
-var _ledgerGame = null;
-var _ledgerMonth = null;  // 보고 있는 월 'YYYY-MM' (null이면 오늘이 속한 달)
-var _ledgerDay = null;    // 달력에서 선택한 날 'YYYY-MM-DD' (null이면 월 전체)
+var _ledgerGame = null;   // 기록을 보거나 고치는 게임 — 캘린더(schedBind)가 정해 줌
 
 // 달력 커스텀 일정 뱃지 타입 (subgamecals 스타일 — 색상·아이콘으로 구분). 더블클릭으로 추가.
 var CAL_BADGE_TYPES = [
@@ -2251,7 +2249,6 @@ var CAL_BADGE_TYPES = [
 ];
 var CAL_BADGE_MAP = {};
 CAL_BADGE_TYPES.forEach(function(t) { CAL_BADGE_MAP[t.id] = t; });
-var _calClickTimer = null, _calClickYmd = null;  // 단일/더블 클릭 판별
 
 // ts → 'YYYY-MM'
 function ledgerYM(ts) {
@@ -2259,28 +2256,16 @@ function ledgerYM(ts) {
   var m = d.getMonth() + 1;
   return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m;
 }
-function ledgerGoMonth(ym) {
-  _ledgerMonth = ym;
-  _ledgerDay = null;
-  ledgerRerender();
-}
-
-// 내역 탭이 보이면 다시 그림
+// 캘린더 탭이 보이면 다시 그림
 function ledgerRerender() {
   var tab = document.getElementById('tabLedger');
-  if (tab && tab.style.display !== 'none') renderLedgerPage();
+  if (tab && tab.style.display !== 'none') renderCalendarTab();
   renderSidebarSpend();  // 과금액 갱신
 }
 
 function ledgerYMD(ts) {
   var d = new Date(ts), p = function(n){ return n < 10 ? '0' + n : '' + n; };
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
-}
-// 'YYYY-MM' 을 delta개월 이동
-function ymShift(ym, delta) {
-  var d = new Date(parseInt(ym.slice(0, 4), 10), parseInt(ym.slice(5, 7), 10) - 1 + delta, 1);
-  var mm = d.getMonth() + 1;
-  return d.getFullYear() + '-' + (mm < 10 ? '0' : '') + mm;
 }
 // 게임별 재화→재화(기준재화) 환산 함수 반환. rate + pullValue(뽑 가치) 반영.
 function ledgerRates(gameId) {
@@ -2331,12 +2316,7 @@ function ledgerRowHtml(gameId, e) {
       })()
     + '</div>';
 }
-function ledgerSelectDay(ymd) {
-  _ledgerDay = (_ledgerDay === ymd) ? null : ymd;  // 같은 날 다시 누르면 해제(월 전체)
-  renderLedgerPage();
-}
-
-// 달력 날짜 더블클릭 → 일정 뱃지 유형 선택(여러 개 토글 가능)
+// 날짜 창의 '내 일정 표시' → 일정 뱃지 유형 선택(여러 개 토글 가능)
 function openCalBadgeMenu(gameId, ymd) {
   var modal = document.getElementById('ledgerModal');
   if (!modal) return;
@@ -2357,7 +2337,7 @@ function openCalBadgeMenu(gameId, ymd) {
     + '<p style="font-size: var(--fs-xs);color:var(--muted);margin:2px 0 0;">칩을 눌러 켜고/끄세요 · 여러 개 선택 가능</p></div>'
     + '</div></div>';
   modal.style.display = 'block';
-  var close = function() { modal.style.display = 'none'; modal.innerHTML = ''; renderLedgerPage(); };
+  var close = function() { modal.style.display = 'none'; modal.innerHTML = ''; renderCalendarTab(); };
   document.getElementById('cbmClose').onclick = close;
   document.getElementById('cbmOverlay').onclick = function(e) { if (e.target === this) close(); };
   modal.querySelectorAll('.calbadge-chip').forEach(function(btn) {
@@ -2400,21 +2380,9 @@ function renderSidebarSpend() {
     + '<span>이번 달 <b>' + monthSum.toLocaleString() + '원</b></span>';
 }
 
-function renderLedgerPage() {
-  var gameId = _currencyTab || appState.currentGame;
-  if (gameId !== _ledgerGame) { _ledgerMonth = null; _ledgerDay = null; }  // 게임 바뀌면 최신 월로
-  _ledgerGame = gameId;
-  // 재화 기록은 캘린더 탭의 '재화 기록' 보기 안(#ledgerBody)에 그린다. 다른 보기면 캘린더 탭 전체를 다시 그림
-  var page = document.getElementById('ledgerBody');
-  if (!page) { if (typeof renderCalendarTab === 'function') renderCalendarTab(); return; }
-  if (!gameId) { page.innerHTML = '<div class="ledger-empty">게임을 선택하세요.</div>'; return; }
-
-  var all = loadLedger(gameId).slice().sort(function(a, b) { return b.ts - a.ts; });
+// 한 게임 기록의 날짜별 합계 { 'YYYY-MM-DD': {gain, spend, paid, tChar, tWeapon, tCommon} } + 분류·환산 함수
+function ledgerAgg(gameId) {
   var toJaehwa = ledgerRates(gameId);
-  if (!_ledgerMonth) _ledgerMonth = ledgerYM(Date.now());   // 기본은 오늘이 속한 달(기록 없는 새 달이어도)
-  var y = parseInt(_ledgerMonth.slice(0, 4), 10), m = parseInt(_ledgerMonth.slice(5, 7), 10);
-
-  var monthEntries = all.filter(function(e) { return ledgerYM(e.ts) === _ledgerMonth; });
   // 재화 type: 공용(common)은 환산해 획득/소모 합산, 뽑기권(character/weapon)은 환산 안 하고 개수로 따로 집계
   var typeOf = {}, rateOf = {};
   [(typeof CURRENCY_CONFIG !== 'undefined' ? CURRENCY_CONFIG[gameId] : null), getGameConfig()[gameId]].forEach(function(cfg) {
@@ -2430,25 +2398,46 @@ function renderLedgerPage() {
     return null;
   }
   function _isTicket(cid) { return _ticketBucket(cid) !== null; }
-  var dayAgg = {}, mGain = 0, mSpend = 0, mTChar = 0, mTWeapon = 0, mTCommon = 0;
-  monthEntries.forEach(function(e) {
-    var d = ledgerYMD(e.ts);
-    if (!dayAgg[d]) dayAgg[d] = { gain: 0, spend: 0, paid: 0, tChar: 0, tWeapon: 0, tCommon: 0 };
+  var days = {};
+  loadLedger(gameId).forEach(function(e) {
+    var d = ledgerYMD(e.ts), a = days[d] = days[d] || { gain: 0, spend: 0, paid: 0, tChar: 0, tWeapon: 0, tCommon: 0 };
     if (e.type === 'auto') {
-      var b = _ticketBucket(e.currency);
-      if (b === 'char')        { dayAgg[d].tChar   += e.delta; mTChar   += e.delta; }   // 캐뽑권 개수(그대로)
-      else if (b === 'weapon') { dayAgg[d].tWeapon += e.delta; mTWeapon += e.delta; }   // 무뽑권 개수(그대로)
-      else if (b === 'common') { dayAgg[d].tCommon += e.delta; mTCommon += e.delta; }   // 공용뽑권 개수(rate1, 그대로)
-      else { var v = toJaehwa(e); if (v > 0) { dayAgg[d].gain += v; mGain += v; } else { dayAgg[d].spend += -v; mSpend += -v; } }
+      var b = _ticketBucket(e.currency), v = b ? 0 : toJaehwa(e);
+      if (b === 'char') a.tChar += e.delta;             // 뽑기권은 환산하지 않고 개수 그대로
+      else if (b === 'weapon') a.tWeapon += e.delta;
+      else if (b === 'common') a.tCommon += e.delta;
+      else if (v > 0) a.gain += v;
+      else a.spend -= v;
     }
-    if (e.price != null) dayAgg[d].paid += e.price;
+    if (e.price != null) a.paid += e.price;
   });
+  return { days: days, isTicket: _isTicket, toJaehwa: toJaehwa };
+}
+
+// 달력 칸의 금액 표시. 폰은 칸이 좁아 만 단위로
+function ledgerCellHtml(a) {
+  if (!a) return '';
+  function amt(kind, sign, n) {
+    if (!n) return '';
+    var full = n.toLocaleString();
+    return '<span class="lcal-amt lcal-' + kind + '"><span class="sch-paid-full">' + sign + full + '</span><span class="sch-paid-short">'
+      + (kind === 'paid' ? '' : sign) + (n >= 10000 ? (Math.round(n / 1000) / 10) + '만' : full) + '</span></span>';
+  }
+  function tk(label, n) { return n ? '<span class="lcal-amt lcal-ticket">🎟' + label + (n > 0 ? '+' : '−') + Math.abs(n).toLocaleString() + '</span>' : ''; }
+  return amt('gain', '+', a.gain) + amt('spend', '−', a.spend) + tk('캐', a.tChar) + tk('무', a.tWeapon) + tk('', a.tCommon) + amt('paid', '₩', a.paid);
+}
+
+// 달력 아래 '이 달 재화 기록' — 버전 일정, 유료·무료 합계, 날짜별 목록 (ym0 = 'YYYY-MM')
+function ledgerMonthHtml(gameId, ym0) {
+  var all = loadLedger(gameId).slice().sort(function(a, b) { return b.ts - a.ts; });
+  var monthEntries = all.filter(function(e) { return ledgerYM(e.ts) === ym0; });
+  var agg = ledgerAgg(gameId), dayAgg = agg.days, _isTicket = agg.isTicket, toJaehwa = agg.toJaehwa;
 
   // 유료/무료 집계 (월/연/총)
-  var curYear = _ledgerMonth.slice(0, 4);
+  var curYear = ym0.slice(0, 4);
   var mPaid = 0, mPaidN = 0, mFree = 0, yPaid = 0, yPaidN = 0, yFree = 0, tPaid = 0, tPaidN = 0;
   all.forEach(function(e) {
-    var ym = ledgerYM(e.ts), iy = ym.slice(0, 4) === curYear, im = ym === _ledgerMonth;
+    var ym = ledgerYM(e.ts), iy = ym.slice(0, 4) === curYear, im = ym === ym0;
     // 유료: 직접 입력한 가격(원)
     if (e.price != null) { tPaid += e.price; tPaidN++; if (iy) { yPaid += e.price; yPaidN++; } if (im) { mPaid += e.price; mPaidN++; } }
     // 무료 획득: 공용재화만(뽑기권 제외). 분할됐으면 무료분(freeDelta)만, 아니면 (가격 없는) 전체 획득
@@ -2492,13 +2481,10 @@ function renderLedgerPage() {
     var _td2 = new Date(); _td2.setHours(0, 0, 0, 0);
     curVerInfo = { ver: pd.version, start: pd.startDate, end: _curEnd, dplus: Math.round((_td2 - _st) / 86400000), next: _nextVer };
   }
-  // 날짜 → 그 날의 버전, 버전 → 은은한 배경색
+  // 버전 → 색
   var verBounds = Object.keys(verMarks).sort().map(function(k) { return { d: k, v: verMarks[k] }; });
-  function verForDay(ymd) { var f = null; for (var i = 0; i < verBounds.length; i++) { if (verBounds[i].d <= ymd) f = verBounds[i].v; else break; } return f; }
-  var VER_COLORS = ['rgba(109,94,252,.13)', 'rgba(76,150,120,.13)', 'rgba(201,140,66,.12)', 'rgba(88,150,220,.13)', 'rgba(201,95,125,.12)', 'rgba(120,126,150,.14)'];
   var VER_COLORS_SOLID = ['#6d5efc', '#3ea877', '#c98c42', '#4f8fdc', '#d15d7d', '#7a7e96'];
-  function _verIdx(v) { var p = String(v).split('.'); return (parseInt(p[0] || 0) * 10 + parseInt(p[1] || 0)) % VER_COLORS.length; }
-  function verColor(v) { return v ? VER_COLORS[_verIdx(v)] : ''; }
+  function _verIdx(v) { var p = String(v).split('.'); return (parseInt(p[0] || 0) * 10 + parseInt(p[1] || 0)) % VER_COLORS_SOLID.length; }
   function verColorSolid(v) { return v ? VER_COLORS_SOLID[_verIdx(v)] : ''; }
 
   // 버전 전반/후반 분할 (후반 시작 = schedMidOf, 캘린더와 같은 규칙)
@@ -2510,75 +2496,33 @@ function renderLedgerPage() {
     var _vm = schedMidOf(gameId, _vs, _ve, pd.firstHalfDays);
     verSchedule.push({ ver: verBounds[_vi].v, start: _vs, end: _ve, mid: _vm });
   }
-  var halfStart = {};  // 후반 시작일 → '후반' (달력 배지)
-  verSchedule.forEach(function(vp) { if (vp.mid && vp.mid !== vp.start) halfStart[vp.mid] = '후반'; });
-
-  // 달력 셀
-  var firstWd = new Date(y, m - 1, 1).getDay();
-  var daysIn = new Date(y, m, 0).getDate();
-  var todayYmd = ledgerYMD(new Date().getTime());
-  var wd = ['일', '월', '화', '수', '목', '금', '토'];
-  var calBadges = loadCalBadges(gameId);   // 날짜별 커스텀 일정 뱃지(더블클릭)
-  var cells = '';
-  for (var i = 0; i < firstWd; i++) cells += '<div class="lcal-cell lcal-blank"></div>';
-  for (var day = 1; day <= daysIn; day++) {
-    var ymd = _ledgerMonth + '-' + (day < 10 ? '0' : '') + day;
-    var ag = dayAgg[ymd];
-    var col = (firstWd + day - 1) % 7;
-    var cls = 'lcal-cell' + (ag ? ' lcal-has' : '') + (_ledgerDay === ymd ? ' lcal-sel' : '') + (todayYmd === ymd ? ' lcal-today' : '') + (col === 0 ? ' lcal-sun' : col === 6 ? ' lcal-sat' : '');
-    var vbg = verColor(verForDay(ymd));
-    cells += '<div class="' + cls + '" data-ymd="' + ymd + '"' + (vbg ? ' style="background:' + vbg + '"' : '') + '>'
-      + '<span class="lcal-date">' + day + '</span>'
-      + (verMarks[ymd] ? '<span class="lcal-ver' + (curVerInfo && verMarks[ymd] === curVerInfo.ver ? ' lcal-ver-cur' : '') + '">v' + verMarks[ymd] + ' 전반</span>' : '')
-      + (halfStart[ymd] ? '<span class="lcal-ver lcal-ver-half">후반</span>' : '')
-      + (calBadges[ymd] ? (Array.isArray(calBadges[ymd]) ? calBadges[ymd] : [calBadges[ymd]]).map(function(tid) { var t = CAL_BADGE_MAP[tid]; return t ? '<span class="lcal-badge-ev" style="--cbc:' + t.color + '">' + t.icon + '<b>' + t.label + '</b></span>' : ''; }).join('') : '')
-      + (ag && ag.gain ? '<span class="lcal-amt lcal-gain">+' + ag.gain.toLocaleString() + '</span>' : '')
-      + (ag && ag.spend ? '<span class="lcal-amt lcal-spend">−' + ag.spend.toLocaleString() + '</span>' : '')
-      + (ag && (ag.tChar || ag.tWeapon || ag.tCommon) ? '<span class="lcal-amt lcal-ticket">🎟' + [ag.tChar ? '캐' + (ag.tChar > 0 ? '+' : '') + ag.tChar : '', ag.tWeapon ? '무' + (ag.tWeapon > 0 ? '+' : '') + ag.tWeapon : '', ag.tCommon ? '공용' + (ag.tCommon > 0 ? '+' : '') + ag.tCommon : ''].filter(Boolean).join(' ') + '</span>' : '')
-      + (ag && ag.paid ? '<span class="lcal-amt lcal-paid">₩' + ag.paid.toLocaleString() + '</span>' : '')
-      + '</div>';
-  }
 
   var WD_KO = ['일', '월', '화', '수', '목', '금', '토'];
-  var listHtml;
-  if (_ledgerDay) {                                          // 특정 날 선택 → 그 날 기록 그대로(flat)
-    var dayList = monthEntries.filter(function(e) { return ledgerYMD(e.ts) === _ledgerDay; });
-    listHtml = dayList.length
-      ? '<div class="ledger-list">' + dayList.map(function(e) { return ledgerRowHtml(gameId, e); }).join('') + '</div>'
-      : '<div class="ledger-empty">이 날 기록이 없습니다.</div>';
-  } else {                                                   // 이 달 전체 → 하루 단위 접힘, 클릭하면 시간별로 펼침(네이티브 details 아코디언)
-    var order = [], byDay = {};
-    monthEntries.forEach(function(e) { var d = ledgerYMD(e.ts); if (!byDay[d]) { byDay[d] = []; order.push(d); } byDay[d].push(e); });  // monthEntries는 최신순 → 날짜도 최신순
-    listHtml = order.length ? order.map(function(d) {
-      var ag = dayAgg[d] || { gain: 0, spend: 0, paid: 0, tChar: 0, tWeapon: 0, tCommon: 0 };
-      var dl = parseInt(d.slice(5, 7), 10) + '/' + parseInt(d.slice(8, 10), 10) + ' (' + WD_KO[new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)).getDay()] + ')';  // 로컬 파싱(UTC파싱은 타임존 따라 요일 틀어짐)
-      var bits = [];
-      if (ag.gain) bits.push('<span class="ledger-sum--gain">획득 +' + ag.gain.toLocaleString() + '</span>');
-      if (ag.spend) bits.push('<span class="ledger-sum--spend">소모 −' + ag.spend.toLocaleString() + '</span>');
-      var tk = [];
-      if (ag.tChar) tk.push('캐뽑권 ' + (ag.tChar > 0 ? '+' : '') + ag.tChar);
-      if (ag.tWeapon) tk.push('무뽑권 ' + (ag.tWeapon > 0 ? '+' : '') + ag.tWeapon);
-      if (ag.tCommon) tk.push('뽑기권 ' + (ag.tCommon > 0 ? '+' : '') + ag.tCommon);
-      if (tk.length) bits.push('<span class="ledger-sum--ticket">' + tk.join(' · ') + '</span>');
-      if (ag.paid) bits.push('<span class="ledger-sum--paid">₩' + ag.paid.toLocaleString() + '</span>');
-      return '<details class="ledger-day-group">'
-        + '<summary class="ledger-day-group-head"><span class="ldg-date">' + dl + '</span>'
-        + '<span class="ldg-sum">' + bits.join(' ') + '<span class="ldg-count">' + byDay[d].length + '건</span></span></summary>'
-        + '<div class="ledger-list">' + byDay[d].map(function(e) { return ledgerRowHtml(gameId, e); }).join('') + '</div>'
-        + '</details>';
-    }).join('') : '<div class="ledger-empty">이 달 기록이 없습니다. 재화 수량을 바꾸면 자동으로 남습니다.</div>';
-  }
-  var dayLabel = _ledgerDay ? (parseInt(_ledgerDay.slice(5, 7), 10) + '월 ' + parseInt(_ledgerDay.slice(8, 10), 10) + '일') : '이 달 전체';
-  var _da = _ledgerDay ? (dayAgg[_ledgerDay] || { gain: 0, spend: 0, tChar: 0, tWeapon: 0, tCommon: 0 }) : null;   // 기록 없는 날=0 (월 합계 아님)
-  var dGain = _da ? _da.gain : mGain;
-  var dSpend = _da ? _da.spend : mSpend;
-  var dTChar = _da ? _da.tChar : mTChar;
-  var dTWeapon = _da ? _da.tWeapon : mTWeapon;
-  var dTCommon = _da ? _da.tCommon : mTCommon;
-  var _tkBits = [];
-  if (dTChar) _tkBits.push('캐뽑권 ' + (dTChar > 0 ? '+' : '') + dTChar.toLocaleString());
-  if (dTWeapon) _tkBits.push('무뽑권 ' + (dTWeapon > 0 ? '+' : '') + dTWeapon.toLocaleString());
-  if (dTCommon) _tkBits.push('뽑기권 ' + (dTCommon > 0 ? '+' : '') + dTCommon.toLocaleString());
+  var order = [], byDay = {};
+  monthEntries.forEach(function(e) { var d = ledgerYMD(e.ts); if (!byDay[d]) { byDay[d] = []; order.push(d); } byDay[d].push(e); });  // monthEntries는 최신순 → 날짜도 최신순
+  var listHtml = order.length ? order.map(function(d) {
+    var ag = dayAgg[d] || { gain: 0, spend: 0, paid: 0, tChar: 0, tWeapon: 0, tCommon: 0 };
+    var dl = parseInt(d.slice(5, 7), 10) + '/' + parseInt(d.slice(8, 10), 10) + ' (' + WD_KO[new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)).getDay()] + ')';  // 로컬 파싱(UTC파싱은 타임존 따라 요일 틀어짐)
+    var bits = [];
+    if (ag.gain) bits.push('<span class="ledger-sum--gain">획득 +' + ag.gain.toLocaleString() + '</span>');
+    if (ag.spend) bits.push('<span class="ledger-sum--spend">소모 −' + ag.spend.toLocaleString() + '</span>');
+    var tk = [];
+    if (ag.tChar) tk.push('캐뽑권 ' + (ag.tChar > 0 ? '+' : '') + ag.tChar);
+    if (ag.tWeapon) tk.push('무뽑권 ' + (ag.tWeapon > 0 ? '+' : '') + ag.tWeapon);
+    if (ag.tCommon) tk.push('뽑기권 ' + (ag.tCommon > 0 ? '+' : '') + ag.tCommon);
+    if (tk.length) bits.push('<span class="ledger-sum--ticket">' + tk.join(' · ') + '</span>');
+    if (ag.paid) bits.push('<span class="ledger-sum--paid">₩' + ag.paid.toLocaleString() + '</span>');
+    return '<details class="ledger-day-group" data-ymd="' + d + '">'
+      + '<summary class="ledger-day-group-head"><span class="ldg-date">' + dl + '</span>'
+      + '<span class="ldg-sum">' + bits.join(' ') + '<span class="ldg-count">' + byDay[d].length + '건</span></span></summary>'
+      + '<div class="ledger-list">' + byDay[d].map(function(e) { return ledgerRowHtml(gameId, e); }).join('') + '</div>'
+      + '</details>';
+  }).join('') : '<div class="ledger-empty">이 달 기록이 없습니다. 재화 수량을 바꾸면 자동으로 남습니다.</div>';
+
+  var t = { gain: 0, spend: 0, tChar: 0, tWeapon: 0, tCommon: 0 };   // 이 달 합계
+  Object.keys(dayAgg).forEach(function(d) { if (d.slice(0, 7) === ym0) Object.keys(t).forEach(function(k) { t[k] += dayAgg[d][k]; }); });
+  var _tkBits = [['캐뽑권 ', t.tChar], ['무뽑권 ', t.tWeapon], ['뽑기권 ', t.tCommon]].filter(function(x) { return x[1]; })
+    .map(function(x) { return x[0] + (x[1] > 0 ? '+' : '') + x[1].toLocaleString(); });
   var ticketSum = _tkBits.length ? ' <span class="ledger-sum--ticket">' + _tkBits.join(' · ') + '</span>' : '';
 
   function paidHtml(sum, n) { return '<span class="lps-paid">유료 <b>' + sum.toLocaleString() + '원</b>' + (n ? ' <em>(' + n + ')</em>' : '') + '</span>'; }
@@ -2594,8 +2538,8 @@ function renderLedgerPage() {
   ].join('') : '';
 
   // 이 달에 걸치는 버전 일정 범례 (달 넘어가는 일정도 시작~종료로 명확히)
-  var monthStartYmd = _ledgerMonth + '-01';
-  var monthEndYmd = _ledgerMonth + '-' + (daysIn < 10 ? '0' : '') + daysIn;
+  var monthStartYmd = ym0 + '-01';
+  var monthEndYmd = toLocalYMD(new Date(+ym0.slice(0, 4), +ym0.slice(5, 7), 0));
   var schedRows = verSchedule.filter(function(vp) { return vp.start <= monthEndYmd && vp.end >= monthStartYmd; })
     .map(function(vp) {
       var col = verColorSolid(vp.ver) || 'rgba(255,255,255,.2)';
@@ -2608,53 +2552,24 @@ function renderLedgerPage() {
     }).join('');
   var schedHtml = schedRows ? '<div class="ledger-sched"><div class="ledger-sched-title">이 달 버전 일정</div>' + schedRows + '</div>' : '';
 
-  page.innerHTML = [
-    '<div class="ledger-cal-head">',
-    '  <button class="ledger-today-btn" id="lpToday" title="오늘 날짜로 이동">오늘</button>',
-    '  <button class="ledger-nav-btn" id="lpPrev" title="이전 달">◀</button>',
-    '  <span class="ledger-cal-title">' + y + '년 ' + m + '월</span>',
-    '  <button class="ledger-nav-btn" id="lpNext" title="다음 달">▶</button>',
-    '</div>',
+  return [
+    '<section class="sch-ledger" aria-label="이 달 재화 기록">',
+    '<div class="sch-cal-head"><h2>이 달 재화 기록</h2><button class="sch-btn" data-memo="' + gameId + '">＋ 메모·결제 추가</button></div>',
+    '<div class="ledger-info">',
     verBanner,
     schedHtml,
-    '<div class="ledger-cal">',
-    '  <div class="lcal-wd">' + wd.map(function(w, ix) { return '<span' + (ix === 0 ? ' class="lcal-sun"' : ix === 6 ? ' class="lcal-sat"' : '') + '>' + w + '</span>'; }).join('') + '</div>',
-    '  <div class="lcal-grid">' + cells + '</div>',
-    '</div>',
     '<div class="ledger-price-summary">',
     '  <div class="lps-row"><span class="lps-label">이 달</span>' + paidHtml(mPaid, mPaidN) + freeHtml(mFree) + '</div>',
     '  <div class="lps-row"><span class="lps-label">' + curYear + '년</span>' + paidHtml(yPaid, yPaidN) + freeHtml(yFree) + '</div>',
     '  <div class="lps-row lps-total"><span class="lps-label">총합</span>' + paidHtml(tPaid, tPaidN) + '</div>',
     '</div>',
-    '<div class="ledger-day-head"><span class="ledger-day-title">' + dayLabel + '</span>',
-    '  <span class="ledger-day-sum"><span class="ledger-sum--gain">획득 +' + dGain.toLocaleString() + '</span> <span class="ledger-sum--spend">소모 −' + dSpend.toLocaleString() + '</span>' + ticketSum + '</span>',
+    '</div>',
+    '<div class="ledger-day-head"><span class="ledger-day-title">이 달 전체</span>',
+    '  <span class="ledger-day-sum"><span class="ledger-sum--gain">획득 +' + t.gain.toLocaleString() + '</span> <span class="ledger-sum--spend">소모 −' + t.spend.toLocaleString() + '</span>' + ticketSum + '</span>',
     '</div>',
     listHtml,
-    '<div class="ledger-page-footer"><button class="detail-btn-cancel" id="lpAddMemo">＋ 메모 추가</button></div>'
+    '</section>'
   ].join('');
-
-  document.getElementById('lpPrev').addEventListener('click', function() { ledgerGoMonth(ymShift(_ledgerMonth, -1)); });
-  document.getElementById('lpNext').addEventListener('click', function() { ledgerGoMonth(ymShift(_ledgerMonth, 1)); });
-  document.getElementById('lpToday').addEventListener('click', function() { _ledgerMonth = ledgerYM(Date.now()); _ledgerDay = ledgerYMD(Date.now()); renderLedgerPage(); });
-  var _lvbE = document.getElementById('lvbEditVer'); if (_lvbE) _lvbE.addEventListener('click', function() { openPlannerConfigModal(gameId); });
-  var addb = document.getElementById('lpAddMemo'); if (addb) addb.addEventListener('click', ledgerAddMemo);
-  // 단일클릭=날짜 선택, 더블클릭=일정 뱃지. 단일클릭은 재렌더로 셀을 교체하므로
-  // 네이티브 dblclick이 안 잡힌다 → 단일클릭을 살짝 지연시켜 수동 판별.
-  page.querySelectorAll('.lcal-cell:not(.lcal-blank)').forEach(function(c) {
-    c.addEventListener('click', function() {
-      var ymd = this.dataset.ymd; if (!ymd) return;
-      if (_calClickTimer && _calClickYmd === ymd) {              // 두 번째 클릭 → 더블클릭
-        clearTimeout(_calClickTimer); _calClickTimer = null; _calClickYmd = null;
-        openCalBadgeMenu(_ledgerGame, ymd);
-        return;
-      }
-      if (_calClickTimer) clearTimeout(_calClickTimer);
-      _calClickYmd = ymd;
-      _calClickTimer = setTimeout(function() { _calClickTimer = null; _calClickYmd = null; ledgerSelectDay(ymd); }, 240);
-    });
-  });
-  page.querySelectorAll('.ledger-memo-btn').forEach(function(b) { b.addEventListener('click', function() { ledgerSetMemo(parseInt(this.dataset.ts, 10)); }); });
-  page.querySelectorAll('.ledger-del-btn').forEach(function(b) { b.addEventListener('click', function() { ledgerDelete(parseInt(this.dataset.ts, 10)); }); });
 }
 
 // 다른 기기의 실시간 동기화가 로컬에 반영됐을 때 현재 보이는 탭을 다시 그림 (auth.js가 호출)
@@ -2740,7 +2655,7 @@ function _openMemoEditor(entry) {
   // 날짜 입력칸: 새 메모 + 기존 항목(메모·재화기록) 모두. 재화기록 날짜변경은 보유재화 불변(재배치만),
   // [잔고] 스냅샷은 그대로라 옮긴 날짜선 실제 잔고와 다르게 보일 수 있음(기록 위치 교정용).
   var showDate = true;
-  var defDate  = isNew ? (_ledgerDay || ledgerYMD(Date.now())) : ledgerYMD(entry.ts);
+  var defDate  = isNew ? (_schedSel || ledgerYMD(Date.now())) : ledgerYMD(entry.ts);
 
   var quickBtns = LEDGER_QUICK_AMTS.map(function(q) {
     return '<button type="button" class="ledger-quick-btn" data-amt="' + q[0] + '">' + q[0].toLocaleString() + '원<em>' + q[1] + '</em></button>';
@@ -2821,7 +2736,7 @@ function _openMemoEditor(entry) {
       var ne = { ts: ledgerTsForDate(ymd), type: 'memo', memo: m };
       if (hasPrice) ne.price = pv;
       a2.push(ne);
-      _ledgerMonth = ymd.slice(0, 7); _ledgerDay = ymd;   // 새 메모가 보이도록 그 날짜로 이동
+      _schedMonth = ymd.slice(0, 7); _schedSel = ymd;   // 새 메모가 보이도록 그 날짜 창을 엶
     } else {
       for (var j = 0; j < a2.length; j++) {
         if (a2[j].ts === entry.ts) {
@@ -2847,7 +2762,7 @@ function _openMemoEditor(entry) {
               var del2 = loadLedgerTombstone(_ledgerGame);
               if (del2.indexOf(a2[j].ts) === -1) { del2.push(a2[j].ts); try { localStorage.setItem('pickup_manager_ledgerdel_' + _ledgerGame, JSON.stringify(del2)); } catch (e) {} }
               a2[j].ts = ledgerTsForDate(newYmd);
-              _ledgerMonth = newYmd.slice(0, 7); _ledgerDay = newYmd;   // 옮긴 날짜가 보이도록 이동
+              _schedMonth = newYmd.slice(0, 7); _schedSel = newYmd;   // 옮긴 날짜가 보이도록 그 날짜 창을 엶
             }
           }
           break;
@@ -3052,12 +2967,12 @@ function renderCurrencyPage() {
     btn.addEventListener('click', function() { openCurrencyConfigModal(this.dataset.game, null); });
   });
 
-  // 거래 내역 → 캘린더 탭의 '재화 기록' 보기로 전환 (이 게임)
+  // 거래 내역 → 캘린더 탭에서 이 게임의 재화까지 보기
   page.querySelectorAll('.ledger-open-btn').forEach(function(btn) {
     btn.addEventListener('click', function() {
       _currencyTab = this.dataset.game;
       _schedFilter = this.dataset.game;
-      _schedView = 'ledger'; try { localStorage.setItem('pm_sched_view', 'ledger'); } catch (e) {}
+      _schedView = 'month'; if (_schedHide.cur) schedToggleShow('cur');
       var lt = document.querySelector('.nav-tab[data-tab="ledger"]');
       if (lt) lt.click();
     });
@@ -4082,8 +3997,7 @@ function init() {
           renderCurrencyPage();
         } else if (tab === "ledger") {
           if (appState.currentGame) _currencyTab = appState.currentGame;
-          _ledgerMonth = null; _ledgerDay = null;   // 캘린더 열 때마다 오늘이 속한 달로
-          _schedMonth = null; _schedSel = null; _schedOpenWeeks = null;
+          _schedMonth = null; _schedSel = null; _schedOpenWeeks = null;   // 캘린더 열 때마다 오늘이 속한 달로
           schedSyncGameBar();
           renderCalendarTab();
         } else if (tab === "analysis") {
