@@ -342,6 +342,7 @@
     "basePerformance": null,
     "releaseDate": "2026-10-21",
     "isReleased": true,
+    "pickupEnd": "2026-11-11",
     "version": "1.0"
   },
   {
@@ -357,6 +358,7 @@
     "basePerformance": null,
     "releaseDate": "2026-11-11",
     "isReleased": true,
+    "pickupEnd": "2026-12-02",
     "version": "1.5"
   },
   {
@@ -372,6 +374,7 @@
     "basePerformance": null,
     "releaseDate": "2026-12-02",
     "isReleased": true,
+    "pickupEnd": "2026-12-23",
     "version": "1.5"
   },
   {
@@ -387,6 +390,7 @@
     "basePerformance": null,
     "releaseDate": "2026-12-23",
     "isReleased": false,
+    "pickupEnd": "2027-01-13",
     "version": "1.6"
   },
   {
@@ -402,6 +406,7 @@
     "basePerformance": null,
     "releaseDate": "2027-01-13",
     "isReleased": false,
+    "pickupEnd": "2027-02-03",
     "version": "1.6"
   }
 ]

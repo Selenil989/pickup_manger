@@ -468,7 +468,7 @@ function mergeSavedCharacters(gameId, sourceChars) {
     // 동기화 게임도 image는 리포 값 사용 — 이미지 파일명 변경(.png→.webp) 시 저장된 옛 이름이 덮어써 깨지는 것 방지
     // 출시 정보(날짜·출시 여부·추정 표시)도 리포 값 — 주간 자동 갱신이 검증해 고친 값이 캐시된 사용자에게도 반영되게
     var src = srcById[sc.id];
-    if (src) merged.push(sourceWins ? src : Object.assign({}, sc, { image: src.image || sc.image, releaseDate: src.releaseDate || sc.releaseDate, isReleased: src.isReleased, dateEstimated: src.dateEstimated }));
+    if (src) merged.push(sourceWins ? src : Object.assign({}, sc, { image: src.image || sc.image, releaseDate: src.releaseDate || sc.releaseDate, isReleased: src.isReleased, dateEstimated: src.dateEstimated, pickupEnd: src.pickupEnd, pickupEndEstimated: src.pickupEndEstimated }));
     else merged.push(sc);  // 사용자 생성 캐릭터
     used[sc.id] = true;
   }
