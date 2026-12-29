@@ -23,6 +23,10 @@ GAMES = {
     "zzz": (r"젠레스|Zenless", ("zz1", "zz2", "zz3")),
     "endfield": (r"엔드필드|Endfield", ("ef0", "ef1", "ef2", "ef3")),
 }
+LEFT = {"zzz"}               # 숫자가 아이콘 왼쪽에 있는 게임(나머지는 오른쪽)
+# 젠레스 필름 아이콘은 안쪽 무늬가 움직인다 — 이 네모(아이콘 크기 비율)는 빼고 틀(둘이 같아 zz2 그림)로 찾아, 무늬가 흑백인지 컬러인지로 가른다
+FILM = {"zz1": False, "zz2": True}
+WINDOW = ((0.15, 0.18), (0.79, 0.18), (0.72, 0.70), (0.03, 0.70))
 STRIP = 0.14                 # 재화는 화면 맨 윗줄에 나온다
 SIZES = tuple(range(16, 42, 2))  # 아이콘 높이 후보(세로 720으로 줄인 화면 기준)
 ROUGH, MATCH = 0.6, 0.78     # 줄인 화면에서 후보를 고르는 점수, 원래 크기로 확인하는 점수
@@ -99,7 +103,7 @@ def grab(x0, y0, x1, y1):
 def load_icons(game):
     out = {}
     for name in GAMES[game][1]:
-        im = Image.open(ICONS / game / f"{name}.webp").convert("RGBA")
+        im = Image.open(ICONS / game / f"{'zz2' if name in FILM else name}.webp").convert("RGBA")
         out[name] = im.crop(im.getchannel("A").point(lambda a: 255 * (a > 40)).getbbox())
     return out
 
@@ -124,16 +128,36 @@ class Ocr:
         return line.strip()
 
 
-def match(area, ic, h):
-    """아이콘을 높이 h로 줄여 area에서 가장 닮은 곳 (점수, x, y, 폭). 투명한 바깥은 안 본다."""
+def template(ic, h, color=None):
+    """아이콘을 높이 h로 줄인 그림과, 비교할 자리(투명한 바깥을 뺀 곳). color는 FILM의 값."""
     t = np.asarray(ic.resize((max(4, round(ic.width * h / ic.height)), h), Image.LANCZOS))
+    mask = (t[..., 3] > 128).astype(np.uint8) * 255
+    if color is not None:
+        cv2.fillPoly(mask, [np.round(np.array(WINDOW) * (t.shape[1], h)).astype(np.int32)], 0)
+        cv2.circle(mask, (t.shape[1], round(h * 0.77)), round(h * 0.2), 0, -1)  # 노란 + 단추가 덮는 자리
+    return t[..., 2::-1].copy(), mask
+
+
+def match(area, ic, h, color=None):
+    """area에서 높이 h의 아이콘과 가장 닮은 곳 (점수, x, y, 폭)."""
+    t, mask = template(ic, h, color)
     if t.shape[0] > area.shape[0] or t.shape[1] > area.shape[1]:
         return -1, 0, 0, 0
-    mask = cv2.merge([(t[..., 3] > 128).astype(np.uint8) * 255] * 3)
-    res = cv2.matchTemplate(area, t[..., 2::-1].copy(), cv2.TM_CCOEFF_NORMED, mask=mask)
+    res = cv2.matchTemplate(area, t, cv2.TM_CCOEFF_NORMED, mask=cv2.merge([mask] * 3))
     res[~np.isfinite(res)] = -1  # 단색 배경에서는 나눗셈이 0이 된다
+    if color is not None:
+        vivid = cv2.blur(area.max(2) - area.min(2), (max(1, t.shape[1] // 2), max(1, h // 3)))
+        cx, cy = np.round(np.mean(WINDOW, 0) * (t.shape[1], h)).astype(int)
+        res[(vivid[cy:cy + res.shape[0], cx:cx + res.shape[1]] > 60) != color] = -1
     _, v, _, (x, y) = cv2.minMaxLoc(res)
     return v, x, y, t.shape[1]
+
+
+def same_color(area, ic, x, y, h, color=None):
+    """닮은꼴 찾기는 전체 색을 무시한다 — 모양이 같고 색만 다른 재화를 여기서 거른다."""
+    t, mask = template(ic, h, color)
+    here = area[y:y + h, x:x + t.shape[1]]
+    return np.abs(np.subtract(cv2.mean(here, mask)[:3], cv2.mean(t, mask)[:3])).max() < 35
 
 
 def find_icons(strip, height, icons):
@@ -143,14 +167,14 @@ def find_icons(strip, height, icons):
     small = cv2.resize(full, None, fx=1 / k, fy=1 / k, interpolation=cv2.INTER_AREA)
     hits = []
     for cur, ic in icons.items():
-        v, x, y, _, s = max(match(small, ic, s) + (s,) for s in SIZES)
+        v, x, y, _, s = max(match(small, ic, s, FILM.get(cur)) + (s,) for s in SIZES)
         if v < ROUGH:
             continue
         # 줄인 화면은 크기가 두 칸 단위라 거칠다 — 그 둘레만 원래 크기로 한 화소씩 맞춘다
         x0, y0 = max(0, int((x - 4) * k)), max(0, int((y - 4) * k))
         near = full[y0:int((y + s + 6) * k), x0:int((x + 2 * s + 6) * k)]
-        v, x, y, iw, h = max(match(near, ic, h) + (h,) for h in range(round((s - 2) * k), round((s + 2) * k) + 1))
-        if v >= MATCH:
+        v, x, y, iw, h = max(match(near, ic, h, FILM.get(cur)) + (h,) for h in range(round((s - 2) * k), round((s + 2) * k) + 1))
+        if v >= MATCH and same_color(near, ic, x, y, h, FILM.get(cur)):
             hits.append(((v, x0 + x, y0 + y, iw, h), cur))
     out = {}
     for best, cur in sorted(hits, reverse=True):
@@ -197,8 +221,32 @@ def digits_after(strip, x, y, h):
     return Image.fromarray(np.clip((cut - lo) * 255 / max(1, hi - lo), 0, 255).astype(np.uint8))
 
 
+def digits_before(strip, x, y, h):
+    """아이콘 왼쪽의 여덟 자리(앞은 회색 0, 뒤는 흰 숫자)를 모두 흰 글자로 바꾼 그림과 흰 숫자의 개수."""
+    x, y, h = round(x), round(y), round(h)
+    g = np.asarray(strip.crop((max(0, x - 4 * h), max(0, y), x, y + h)).convert("L")).astype(int)
+    if g.size == 0:
+        return None
+    n, _, st, _ = cv2.connectedComponentsWithStats((g > 65).astype(np.uint8), connectivity=8)
+    tall = sorted((l, t, cw, ch) for l, t, cw, ch, area in st[1:n] if 0.25 * h < ch < 0.55 * h and cw < ch * 1.2)
+    # 마지막 숫자와 높이·줄이 같은 것만 — 옆 재화의 + 단추를 거른다
+    tall = [c for c in tall if abs(c[3] - tall[-1][3]) <= 0.05 * h and abs(c[1] - tall[-1][1]) <= 0.05 * h]
+    if len(tall) != 8:
+        return None  # 여덟 자리가 다 안 보이면 잘렸거나 다른 글자다
+    t, b = min(c[1] for c in tall), max(c[1] + c[3] for c in tall)
+    out = np.zeros((b - t + 6, tall[-1][0] + tall[-1][2] - tall[0][0] + 6))
+    white = []
+    for l, _, cw, _ in tall:
+        one = g[t:b, l:l + cw]
+        white.append(np.percentile(one, 95) > 180)
+        out[3:3 + b - t, l - tall[0][0] + 3:l - tall[0][0] + 3 + cw] = np.clip((one - 30) * 255 / max(1, one.max() - 30), 0, 255)
+    if not white[-1] or white != sorted(white):
+        return None
+    return Image.fromarray(out.astype(np.uint8)), sum(white)
+
+
 def number(cut, ocr):
-    """같은 숫자를 서너 번 나란히 붙여 읽혀 모두 같을 때만 믿는다(한 자리 숫자는 하나만 주면 못 읽는다)."""
+    """숫자 그림을 읽은 글자 그대로. 같은 숫자를 서너 번 나란히 붙여 읽혀 모두 같을 때만 믿는다(한 자리 숫자는 하나만 주면 못 읽는다)."""
     for n, h, gap in ((3, 64, 38), (3, 48, 30), (4, 64, 38)):  # 간격과 크기에 따라 한 자리를 놓칠 때가 있다
         c = cut.resize((max(1, round(cut.width * h / cut.height)), h), Image.LANCZOS)
         row = Image.new("L", (n * (c.width + gap) + 60, h * 2), 0)
@@ -207,19 +255,25 @@ def number(cut, ocr):
         s = re.sub(r"[\s,.]", "", ocr.text(row))
         one = s[: len(s) // n]
         if re.fullmatch(r"\d{1,8}", one, re.A) and s == one * n:
-            return int(one)
+            return one
     return None
 
 
-def read(strip, height, icons, ocr):
+def read(strip, height, icons, ocr, left=False):
     """화면 윗줄 그림에서 {재화: 수}."""
     strip = strip.convert("RGB")
     out = {}
     for cur, (_, x, y, iw, ih) in find_icons(strip, height, icons).items():
-        cut = digits_after(strip, x + iw, y, ih)
-        n = number(cut, ocr) if cut else None
-        if n is not None:
-            out[cur] = n
+        if left:
+            cut, white = digits_before(strip, x, y, ih) or (None, 0)
+            n = number(cut, ocr) if cut else None
+            if n and (len(n) != 8 or len(str(int(n))) != white):
+                n = None  # 읽은 수의 자릿수가 흰 숫자의 개수와 다르면 잘못 읽은 것이다
+        else:
+            cut = digits_after(strip, x + iw, y, ih)
+            n = number(cut, ocr) if cut else None
+        if n:
+            out[cur] = int(n)
     return out
 
 
@@ -240,7 +294,7 @@ def look(see, seconds=10):
 def see_games(ocr, icons):
     windows = game_windows()
     shots = [(game, shot) for game, h in windows for shot in [top_strip(h)] if shot]
-    now = {(game, cur): n for game, (strip, height) in shots for cur, n in read(strip, height, icons[game], ocr).items()}
+    now = {(game, cur): n for game, (strip, height) in shots for cur, n in read(strip, height, icons[game], ocr, game in LEFT).items()}
     return now, "empty" if shots else "covered" if windows else "nogame"
 
 

@@ -11,7 +11,37 @@ icons = {g: reader.load_icons(g) for g in reader.GAMES}
 bgs = [Image.open(p).convert("RGB") for p in sys.argv[1:]]  # 진짜 게임 화면을 배경으로 줄 수도 있다
 
 
+def film_screen(want, font, height, bg=None):
+    """젠레스: 숫자가 왼쪽에 회색 0을 채운 여덟 자리로 있고, 필름 무늬가 움직이고, + 단추가 아이콘을 조금 덮는다."""
+    im = bg.crop((bg.width - 2064, 0, bg.width, 201)) if bg else Image.new("RGB", (2064, 201))
+    d, size = ImageDraw.Draw(im), rnd.choice([62, 70, 78])
+    f, x = ImageFont.truetype(font, round(size * 0.5)), 900
+    for cur, n in want.items():
+        d.rounded_rectangle((x - 20, 30, x + round(size * 4.2), 36 + size), size // 2, fill=(16, 16, 16), outline=(60, 60, 60), width=3)
+        for i, ch in enumerate(f"{n:08d}"):
+            d.text((x + (i + 0.5) * size * 0.32, 33 + size / 2), ch, font=f, fill="white" if i >= 8 - len(str(n)) else (100, 100, 100), anchor="mm")
+        t = icons["zzz"][cur]
+        t = t.resize((round(t.width * size / t.height), size), Image.LANCZOS)
+        at = x + round(size * 2.7)
+        im.paste(t, (at, 33), t)
+        if cur in reader.FILM:
+            colors = [(0, 220, 255), (255, 60, 170), (255, 230, 40), (40, 70, 255)] if reader.FILM[cur] else ["white", (25, 25, 30)]
+            wave = Image.new("RGB", t.size)
+            for i, c in enumerate(rnd.sample(colors, len(colors)) * 2):
+                ImageDraw.Draw(wave).polygon([(i * size // 5 + rnd.randrange(-6, 6), 0), (size * 2, 0), (size * 2, size), (i * size // 5, size)], fill=c)
+            hole = Image.new("L", t.size)
+            ImageDraw.Draw(hole).polygon([(px * t.width, py * size) for px, py in reader.WINDOW], fill=255)
+            im.paste(wave, (at, 33), hole)
+        cx, cy, r = at + t.width, 33 + size * 0.77, size * 0.14
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(235, 200, 20))
+        x += round(size * 4.4)
+    k = height / 1440
+    return im.resize((round(2064 * k), round(201 * k)), Image.LANCZOS)
+
+
 def screen(game, want, fmt, font, dark, height, bg=None):
+    if game in reader.LEFT:
+        return film_screen(want, font, height, bg)
     im = (bg.crop((bg.width - 2064, 0, bg.width, 201)) if bg else Image.new("RGB", (2064, 201), (30, 33, 40) if dark else (226, 229, 232)))
     d, x = ImageDraw.Draw(im), 500
     size = rnd.choice([44, 50, 58, 66])
@@ -42,7 +72,7 @@ for height in (1440, 1080):
                     curs = rnd.sample(list(icons[game]), 2)
                     want = {c: rnd.choice([0, 7, rnd.randrange(10, 100), rnd.randrange(1000, 99999), rnd.randrange(100000, 999999)]) for c in curs}
                     dark = bool(bg) or rnd.random() < 0.6
-                    got = reader.read(screen(game, want, fmt, font, dark, height, bg), height, icons[game], ocr)
+                    got = reader.read(screen(game, want, fmt, font, dark, height, bg), height, icons[game], ocr, game in reader.LEFT)
                     total += len(want)
                     missed += [(font, height, dark, fmt.format(n)) for c, n in want.items() if c not in got]
                     wrong += [(game, font, height, dark, want, got) for c, n in got.items() if want.get(c) != n]
