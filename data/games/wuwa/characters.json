@@ -1021,7 +1021,7 @@
     "image": "anna.webp",
     "basePerformance": null,
     "releaseDate": "2026-12-22",
-    "isReleased": false,
+    "isReleased": true,
     "pickupEnd": "2027-01-14",
     "version": "4.0"
   },
