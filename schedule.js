@@ -7,6 +7,7 @@
 var SCHED_KINDS = [
   { id: 'version',   label: '버전' },
   { id: 'pickup',    label: '픽업' },
+  { id: 'gift',      label: '배포' },         // 무료 지급 캐릭터(characters.json의 gift) — 관리자 공식 일정 종류엔 없음
   { id: 'contents',  label: '콘텐츠' },
   { id: 'broadcast', label: '방송' },
   { id: 'pay',       label: '결제' }          // 내 결제 예정(월정액·패스) — 관리자 공식 일정 종류엔 없음
@@ -121,6 +122,12 @@ function schedEventsForGame(g) {
     if (perDay[d] > 3 && /^\d{4}-\d{2}-\d{2}$/.test(d)) evs.push({ game: g, kind: 'version', title: '정식 출시', start: d, end: d, est: false, src: 'auto', launch: true });
   });
   chars.forEach(function (c) {
+    // 복각 픽업(reruns)·무료 배포(gift): 첫 픽업 날짜(releaseDate)와 별개라 출시 판정·후반 시작일 계산엔 안 쓰임
+    var base = c && { game: g, title: c.nameKo || c.name || c.id, charId: c.id, image: c.image || '', src: 'auto' };
+    ((c && c.reruns) || []).concat((c && c.gift) || []).forEach(function (r) {
+      var rs = schedSpanOf(spans, r.start);
+      evs.push(Object.assign({}, base, { kind: r === c.gift ? 'gift' : 'pickup', rerun: r !== c.gift, version: rs ? rs.ver : '', start: r.start, end: r.end || r.start, est: !!r.est }));
+    });
     if (!c || !c.releaseDate || !/^\d{4}-\d{2}-\d{2}$/.test(c.releaseDate)) return;
     if (top && c.rarity !== top) return;
     if (perDay[c.releaseDate] > 3) return;
@@ -133,7 +140,8 @@ function schedEventsForGame(g) {
   // 공유 일정(관리자 입력): 같은 캐릭터의 자동 픽업은 공유 값으로 대체
   var shared = (window.getSharedSchedule ? window.getSharedSchedule() : []).filter(function (x) { return x && x.game === g && x.start && x.kind; });
   shared.forEach(function (x) {
-    if (x.charId) evs = evs.filter(function (e) { return !(e.kind === 'pickup' && e.src === 'auto' && e.charId === x.charId && !x.rerun); });
+    if (x.charId) evs = evs.filter(function (e) { return !(e.kind === 'pickup' && e.src === 'auto' && e.charId === x.charId
+      && !!e.rerun === !!x.rerun && (!x.rerun || (e.start <= (x.end || x.start) && x.start <= e.end))); });   // 복각은 기간이 겹치는 것만
     var ch = x.charId ? chars.filter(function (c) { return c.id === x.charId; })[0] : null;
     evs.push({ game: g, kind: x.kind, title: x.title || (ch ? (ch.nameKo || ch.name) : ''), rawTitle: x.title || '', charId: x.charId || '', image: ch ? (ch.image || '') : '',
       version: x.version || '', start: x.start, end: x.end || x.start, rawEnd: x.end || '', est: !!x.est, rerun: !!x.rerun, memo: x.memo || '', src: 'shared', id: x.id });
@@ -311,7 +319,7 @@ function schedMonthHtml(evs, today) {
   var cells = '';
   for (var i = 0; i < weeks * 7; i++) {
     var d = schedAdd(gridStart, i), list = (!_schedHide.ev && byStart[d] || []).slice().sort(schedSort);
-    var kinds = {}; list.forEach(function (e) { kinds[e.kind] = 1; });
+    var kinds = {}; list.forEach(function (e) { kinds[e.rerun ? 'rerun' : e.kind] = 1; });
     var seen = {}, ic = [];   // 아이콘: 픽업은 캐릭터 얼굴, 나머지는 게임 아이콘 (중복 제거)
     list.forEach(function (e) { var k = e.image ? 'c' + e.game + e.image : 'g' + e.game; if (!seen[k]) { seen[k] = 1; ic.push(e); } });
     var more = ic.length > 4 ? '<span class="sch-more">+' + (ic.length - 3) + '</span>' : '';
@@ -323,6 +331,7 @@ function schedMonthHtml(evs, today) {
       + (d === today ? '<span class="sch-today">오늘</span>' : '')
       + '<span class="sch-cell-ics">' + ic.slice(0, ic.length > 4 ? 3 : 4).map(function (e) { return schedEvIcon(e, 'sch-cell-ic'); }).join('') + more + '</span></span>'
       + '<span class="sch-cell-chips">' + SCHED_KINDS.filter(function (k) { return kinds[k.id]; }).map(function (k) { return schedChip(k.id); }).join('')
+      + (kinds.rerun ? '<span class="sch-chip sch-lchip--rerun">복각</span>' : '')
       + (ends.length ? '<span class="sch-chip sch-chip--end" title="마감: ' + schedEsc(ends.join(', ')) + '">마감' + (ends.length > 1 ? ' ' + ends.length : '') + '</span>' : '') + '</span>'
       + '<span class="sch-cell-amts">' + ledgerCellHtml(ag) + '</span></button>';
   }
@@ -414,7 +423,7 @@ function schedEditHtml() {
     + '<div class="sch-sec-title">' + (x.id ? '공식 일정 수정' : '공식 일정 추가') + ' <span>모든 사용자에게 보여요</span></div>'
     + '<div class="sch-form-grid">'
     + '<label class="sch-form-f"><span>게임</span><select name="game">' + games.map(function (g) { return opt(g, schedGameName(g), g === x.game); }).join('') + '</select></label>'
-    + '<label class="sch-form-f"><span>종류</span><select name="kind">' + SCHED_KINDS.filter(function (k) { return k.id !== 'pay'; }).map(function (k) { return opt(k.id, k.label, k.id === x.kind); }).join('') + '</select></label>'
+    + '<label class="sch-form-f"><span>종류</span><select name="kind">' + SCHED_KINDS.filter(function (k) { return k.id !== 'pay' && k.id !== 'gift'; }).map(function (k) { return opt(k.id, k.label, k.id === x.kind); }).join('') + '</select></label>'
     + '<label class="sch-form-f sch-form-wide"><span>캐릭터</span><select name="charId">' + opt('', '없음 (제목 직접 입력)', !x.charId)
     + chars.map(function (c) { return opt(c.id, (c.nameKo || c.name || c.id) + (c.releaseDate ? ' · ' + c.releaseDate : ''), c.id === x.charId); }).join('') + '</select></label>'
     + inp('title', '제목', 'text', x.title, ' maxlength="60" placeholder="캐릭터를 고르면 비워도 돼요"', true)

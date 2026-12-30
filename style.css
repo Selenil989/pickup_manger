@@ -25,6 +25,7 @@
   --ev-contents-text: #d8b4fe;
   --ev-broadcast: #ff4a42;
   --ev-pay: #f472b6;
+  --ev-gift: #5ad1ff;
   --ev-end: #fbbf24;   /* 마감 표시 */
 
   /* Recommendation states */
@@ -3040,6 +3041,7 @@ button.sch-sum:hover { border-color: var(--border-strong); }
 .sch-chip { padding: 1px 4px; border-radius: 4px; border: 1px solid; font-size: var(--fs-2xs); font-weight: 700; line-height: 1.25; letter-spacing: 0.02em; }
 .sch-chip--version   { color: var(--ev-version);   background: rgba(76, 214, 165, 0.15); border-color: rgba(76, 214, 165, 0.5); }
 .sch-chip--pickup    { color: var(--ev-pickup);    background: rgba(124, 140, 255, 0.15); border-color: rgba(124, 140, 255, 0.5); }
+.sch-chip--gift      { color: var(--ev-gift);      background: rgba(90, 209, 255, 0.15); border-color: rgba(90, 209, 255, 0.5); }
 .sch-chip--contents  { color: var(--ev-contents-text); background: rgba(168, 85, 247, 0.15); border-color: rgba(168, 85, 247, 0.4); }
 .sch-chip--broadcast { color: var(--ev-broadcast); background: rgba(255, 74, 66, 0.15); border-color: rgba(255, 74, 66, 0.5); }
 .sch-chip--pay       { color: var(--ev-pay);       background: rgba(244, 114, 182, 0.15); border-color: rgba(244, 114, 182, 0.5); }
@@ -3201,12 +3203,13 @@ button.sch-sum:hover { border-color: var(--border-strong); }
 .kpi--main > b { font-size: var(--fs-5xl); color: var(--accent); }
 .kpi small { color: var(--muted); font-size: var(--fs-xs); }
 #kpiShort, #kpiCost { display: contents; }
-.picks { display: flex; gap: 12px; }
+.picks { display: flex; gap: 12px; max-width: max(360px, calc(100% - 1120px)); overflow-x: auto; }
 .picks:empty { display: none; }
 .pick { position: relative; flex: 0 0 auto; width: 112px; height: 160px; border-radius: var(--radius-card); overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); background: var(--surface-2); }
 .pick img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; }
 .pick div { position: absolute; inset: auto 0 0; padding: 34px 6px 8px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.9)); color: #fff; font-size: var(--fs-sm); font-weight: 700; text-align: center; }
+.pick-tag { position: absolute; top: 6px; left: 6px; padding: 1px 6px; border: 1px solid; border-radius: 5px; font-size: var(--fs-2xs); font-weight: 800; font-style: normal; background: rgba(10, 13, 20, 0.85); }
 .pick--done img { opacity: 0.55; }
 .pick small { display: block; color: var(--accent); font-size: var(--fs-xs); }
 @media (max-width: 1080px) {
