@@ -14,6 +14,8 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 ICONS = HERE.parent.parent / "assets" / "icons"
+# 엔드필드는 윗줄에 사이트 아이콘과 다른 납작한 문장을 쓴다. ef0은 오로베릴로 바꾼 수가 나오는 칸(오리지늄 ⇄ 오로베릴 문장)이다
+BAR_ICONS = HERE / "icons"
 DATA = Path(os.environ["LOCALAPPDATA"]) / "PickupManager"
 PORT = 38417
 SITES = {"https://selenil989.github.io", "http://localhost:8080", "http://127.0.0.1:8080"}
@@ -103,7 +105,8 @@ def grab(x0, y0, x1, y1):
 def load_icons(game):
     out = {}
     for name in GAMES[game][1]:
-        im = Image.open(ICONS / game / f"{'zz2' if name in FILM else name}.webp").convert("RGBA")
+        bar = BAR_ICONS / game / f"{name}.png"
+        im = Image.open(bar if bar.exists() else ICONS / game / f"{'zz2' if name in FILM else name}.webp").convert("RGBA")
         out[name] = im.crop(im.getchannel("A").point(lambda a: 255 * (a > 40)).getbbox())
     return out
 
@@ -167,18 +170,19 @@ def find_icons(strip, height, icons):
     small = cv2.resize(full, None, fx=1 / k, fy=1 / k, interpolation=cv2.INTER_AREA)
     hits = []
     for cur, ic in icons.items():
-        v, x, y, _, s = max(match(small, ic, s, FILM.get(cur)) + (s,) for s in SIZES)
+        v, x, y, sw, s = max(match(small, ic, s, FILM.get(cur)) + (s,) for s in SIZES)
         if v < ROUGH:
             continue
         # 줄인 화면은 크기가 두 칸 단위라 거칠다 — 그 둘레만 원래 크기로 한 화소씩 맞춘다
         x0, y0 = max(0, int((x - 4) * k)), max(0, int((y - 4) * k))
-        near = full[y0:int((y + s + 6) * k), x0:int((x + 2 * s + 6) * k)]
+        near = full[y0:int((y + s + 6) * k), x0:int((x + sw + s + 6) * k)]
         v, x, y, iw, h = max(match(near, ic, h, FILM.get(cur)) + (h,) for h in range(round((s - 2) * k), round((s + 2) * k) + 1))
         if v >= MATCH and same_color(near, ic, x, y, h, FILM.get(cur)):
             hits.append(((v, x0 + x, y0 + y, iw, h), cur))
     out = {}
-    for best, cur in sorted(hits, reverse=True):
-        if all(abs(best[1] - o[1]) > o[4] / 2 for o in out.values()):
+    # 넓은 것부터 — 엔드필드 ef0 안에는 ef1과 같은 문장이 작게 들어 있다
+    for best, cur in sorted(hits, key=lambda b: (b[0][3] > 2 * b[0][4], b), reverse=True):
+        if all(abs(best[1] + best[3] / 2 - o[1] - o[3] / 2) > o[3] / 2 for o in out.values()):
             out[cur] = best
     return out
 
@@ -252,7 +256,7 @@ def number(cut, ocr):
         row = Image.new("L", (n * (c.width + gap) + 60, h * 2), 0)
         for i in range(n):
             row.paste(c, (30 + i * (c.width + gap), h // 2))
-        s = re.sub(r"[\s,.]", "", ocr.text(row))
+        s = re.sub(r"[OoＯｏㅇ○]", "0", re.sub(r"[\s,.]", "", ocr.text(row)))  # 엔드필드의 둥근 0은 글자 O로 읽힐 수 있다
         one = s[: len(s) // n]
         if re.fullmatch(r"\d{1,8}", one, re.A) and s == one * n:
             return one
