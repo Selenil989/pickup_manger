@@ -436,7 +436,8 @@
     "image": "비비안.webp",
     "basePerformance": null,
     "releaseDate": "2025-04-02",
-    "isReleased": true
+    "isReleased": true,
+    "reruns": [{ "start": "2027-01-13", "end": "2027-02-03" }]
   },
   {
     "id": "trigger",
@@ -803,7 +804,8 @@
     "specialElement": "REMIELL",
     "releaseDate": "2026-07-29",
     "releaseOrder": null,
-    "isReleased": true
+    "isReleased": true,
+    "reruns": [{ "start": "2027-02-03", "end": "2027-02-23" }]
   },
   {
     "id": "sigrid",
@@ -930,5 +932,37 @@
     "pickupEnd": "2027-01-12",
     "releaseOrder": null,
     "gift": { "start": "2026-12-02", "end": "2027-02-24" }
+  },
+  {
+    "id": "cecilia",
+    "name": "Cecilia",
+    "nameKo": "세실리아",
+    "gameId": "zzz",
+    "rarity": 5,
+    "role": "support",
+    "element": "wind",
+    "specialElement": null,
+    "image": "세실리아.webp",
+    "basePerformance": null,
+    "releaseDate": "2027-01-13",
+    "isReleased": false,
+    "pickupEnd": "2027-02-03",
+    "releaseOrder": null
+  },
+  {
+    "id": "hugie",
+    "name": "Hugie",
+    "nameKo": "휴기",
+    "gameId": "zzz",
+    "rarity": 5,
+    "role": "rupture",
+    "element": "ice",
+    "specialElement": null,
+    "image": "휴기.webp",
+    "basePerformance": null,
+    "releaseDate": "2027-02-03",
+    "isReleased": false,
+    "pickupEnd": "2027-02-23",
+    "releaseOrder": null
   }
 ]
