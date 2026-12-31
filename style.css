@@ -1193,6 +1193,7 @@ select {
   letter-spacing: -0.02em;
   white-space: nowrap;
 }
+.topbar-brand small, .auth-box h1 small { font-size: 0.6em; margin-left: 0.2em; }
 .topnav { display: flex; gap: 4px; }
 .nav-tab {
   height: 36px;
