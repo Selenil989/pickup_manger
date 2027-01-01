@@ -235,6 +235,7 @@ def digits_before(strip, x, y, h):
     tall = sorted((l, t, cw, ch) for l, t, cw, ch, area in st[1:n] if 0.25 * h < ch < 0.55 * h and cw < ch * 1.2)
     # 마지막 숫자와 높이·줄이 같은 것만 — 옆 재화의 + 단추를 거른다
     tall = [c for c in tall if abs(c[3] - tall[-1][3]) <= 0.05 * h and abs(c[1] - tall[-1][1]) <= 0.05 * h]
+    tall = tall[-8:]  # 칸 왼쪽 끝 테두리가 밝아지면 숫자 하나로 세어진다
     if len(tall) != 8:
         return None  # 여덟 자리가 다 안 보이면 잘렸거나 다른 글자다
     t, b = min(c[1] for c in tall), max(c[1] + c[3] for c in tall)
