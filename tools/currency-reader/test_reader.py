@@ -20,6 +20,8 @@ def film_screen(want, font, height, bg=None):
         d.rounded_rectangle((x - 20, 30, x + round(size * 4.2), 36 + size), size // 2, fill=(16, 16, 16), outline=(60, 60, 60), width=3)
         for i, ch in enumerate(f"{n:08d}"):
             d.text((x + (i + 0.5) * size * 0.32, 33 + size / 2), ch, font=f, fill="white" if i >= 8 - len(str(n)) else (100, 100, 100), anchor="mm")
+        _, top, _, low = d.textbbox((x, 33 + size / 2), "0", font=f, anchor="mm")
+        d.rectangle((x - 14, top, x - 10, low), fill=(90, 90, 90))  # 때때로 밝아지는 칸 왼쪽 끝 테두리
         t = icons["zzz"][cur]
         t = t.resize((round(t.width * size / t.height), size), Image.LANCZOS)
         at = x + round(size * 2.7)
